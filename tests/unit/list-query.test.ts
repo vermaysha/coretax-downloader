@@ -32,6 +32,15 @@ describe('listQuery', () => {
     expect(listQuery(body({ Rows: 10 })).query).not.toBe(base);
   });
 
+  it('changes with eBupot\'s tax period, tax year and withholding type, kept outside Filters', () => {
+    const ebupot = (over: Record<string, unknown> = {}) => body({ WithholdingType: 'BPPU', TaxPeriod: 11, TaxYear: 2026, ...over });
+    const base = listQuery(ebupot()).query;
+    expect(listQuery(ebupot({ TaxPeriod: 10 })).query).not.toBe(base);
+    expect(listQuery(ebupot({ TaxYear: 2025 })).query).not.toBe(base);
+    expect(listQuery(ebupot({ WithholdingType: 'BPNR' })).query).not.toBe(base);
+    expect(listQuery(ebupot({ First: 10 })).query).toBe(base);
+  });
+
   it('never keeps the taxpayer identifier or other fields', () => {
     expect(listQuery(body()).query).not.toContain('TP-FIKTIF');
     expect(listQuery(body()).query).not.toContain('id-ID');
