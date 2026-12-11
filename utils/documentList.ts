@@ -43,6 +43,32 @@ export function findDocumentLists(root: ParentNode): DocumentList[] {
 }
 
 /**
+ * Watches `doc` continuously (spec §3) and calls `onChange` with every
+ * Document List now and whenever the set of lists or their toolbars changes.
+ * Re-rendered rows inside the same table do not count as a change.
+ * Returns a function that stops watching.
+ */
+export function watchDocumentLists(doc: Document, onChange: (lists: DocumentList[]) => void): () => void {
+  let current: DocumentList[] = [];
+  const check = () => {
+    const next = findDocumentLists(doc);
+    if (sameLists(current, next)) return;
+    current = next;
+    onChange(next);
+  };
+
+  current = findDocumentLists(doc);
+  onChange(current);
+  const observer = new MutationObserver(check);
+  observer.observe(doc.documentElement, { childList: true, subtree: true });
+  return () => observer.disconnect();
+}
+
+function sameLists(a: DocumentList[], b: DocumentList[]): boolean {
+  return a.length === b.length && a.every((l, i) => l.table === b[i]!.table && l.toolbar === b[i]!.toolbar);
+}
+
+/**
  * The toolbar that belongs to `table`: the nearest one found walking up,
  * without climbing into a container that also holds another table.
  */
