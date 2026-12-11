@@ -68,6 +68,32 @@ export interface BatchFailure {
   reason: string;
 }
 
+/** What identifies the list a Batch walked (spec §5, §10 guard). */
+export interface ListGuard {
+  address: string;
+  /** Source of the Batch's own page moves, if any. */
+  own: string | null;
+  sources: { source: string; query: string | null; total: number }[];
+}
+
+/**
+ * Where a Batch is and what it has done so far: what a Batch record keeps and
+ * a resumed Batch carries on (spec §10).
+ */
+export interface BatchProgress {
+  /** 1-based page the Batch is on. */
+  page: number;
+  /** Rows of `page` already finished (the last finished row, 1-based; 0 = none). */
+  row: number;
+  /** Rows finished over the whole Batch. */
+  processed: number;
+  counts: BatchView['counts'];
+  failures: BatchFailure[];
+  nameFallbacks: BatchFailure[];
+  /** `FileName`s saved, for the duplicate rule. */
+  savedFileNames: string[];
+}
+
 export interface BatchView {
   phase: 'idle' | 'checking' | 'access-needed' | 'running' | 'paused' | 'finished' | 'stopped';
   scope: BatchScope;

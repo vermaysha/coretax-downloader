@@ -7,7 +7,7 @@
 //   - ticket 25 starts from a recorded (page, row) and carries counts.
 
 import type { BatchScope } from './batch';
-import type { BatchEvent, BatchFailure, ShapeReport, StopCause } from './batchState';
+import type { BatchEvent, BatchFailure, BatchProgress, ListGuard, ShapeReport, StopCause } from './batchState';
 import { isPdfButton } from './documentList';
 import type { CatcherProblem, DocumentResponse } from './envelope';
 import { batchSubfolder, type NamingFn } from './naming';
@@ -20,7 +20,7 @@ export const FAILURES_BEFORE_PAUSE = 5;
 /** How often the card re-checks folder access while it waits for the folder page. */
 export const ACCESS_POLL_MS = 1_000;
 
-export type { CatcherProblem };
+export type { CatcherProblem, ListGuard };
 
 export interface CatcherPort {
   /** Hold back the page's own save and forward Document responses. */
@@ -84,14 +84,6 @@ export interface BatchOutcome {
   savedFileNames: string[];
   /** The list the Batch walked; null when it never started. */
   guard: ListGuard | null;
-}
-
-/** What identifies the list a Batch walked (spec §5, §10 guard). */
-export interface ListGuard {
-  address: string;
-  /** Source of the Batch's own page moves, if any. */
-  own: string | null;
-  sources: { source: string; query: string | null; total: number }[];
 }
 
 
