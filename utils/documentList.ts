@@ -43,6 +43,18 @@ export function findDocumentLists(root: ParentNode): DocumentList[] {
 }
 
 /**
+ * True when a table body row shows a PDF icon outside any PDF button, i.e. the
+ * page "clearly has PDF buttons" the §3 rule did not accept (spec §11 popup:
+ * suggest a report on GitHub).
+ */
+export function hasUnrecognisedPdfHints(root: ParentNode): boolean {
+  return [...root.querySelectorAll(`table tbody tr ${PDF_ICON}`)].some((icon) => {
+    const button = icon.closest('button');
+    return !button || !isPdfButton(button);
+  });
+}
+
+/**
  * Watches `doc` continuously (spec §3) and calls `onChange` with every
  * Document List now and whenever the set of lists or their toolbars changes.
  * Re-rendered rows inside the same table do not count as a change.

@@ -2,7 +2,7 @@
 // Spec §3: what counts as a PDF button and a Document List. Fixtures are
 // hand-made and fictional, shaped like the eBupot and e-Faktur markup.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { findDocumentLists, isPdfButton } from '@/utils/documentList';
+import { findDocumentLists, hasUnrecognisedPdfHints, isPdfButton } from '@/utils/documentList';
 
 const ebupotLike = `
 <nui-grid><div class="ng-tablewrap"><p-table><div class="nui-tbl p-datatable">
@@ -100,5 +100,23 @@ describe('findDocumentLists', () => {
     document.body.innerHTML = '<table><tbody><tr><td><button><i class="pi-file-pdf"></i></button></td></tr></tbody></table>';
     const [list] = findDocumentLists(document);
     expect(list!.toolbar).toBeNull();
+  });
+});
+
+describe('hasUnrecognisedPdfHints', () => {
+  it('is false on a recognised list, toolbar export buttons included', () => {
+    document.body.innerHTML = ebupotLike + efakturLike;
+    expect(hasUnrecognisedPdfHints(document)).toBe(false);
+  });
+
+  it('is true when table rows show PDF icons the rule does not accept', () => {
+    document.body.innerHTML = '<table><tbody><tr><td><a href="#"><i class="pi pi-file-pdf"></i></a></td></tr></tbody></table>';
+    expect(findDocumentLists(document)).toEqual([]);
+    expect(hasUnrecognisedPdfHints(document)).toBe(true);
+  });
+
+  it('is false on a page with no PDF icons in tables', () => {
+    document.body.innerHTML = '<div class="p-toolbar"><button><i class="pi pi-file-pdf"></i></button></div>';
+    expect(hasUnrecognisedPdfHints(document)).toBe(false);
   });
 });
