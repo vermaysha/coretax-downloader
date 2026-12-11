@@ -1,7 +1,7 @@
 // Spec §11: the popup reports the Document Lists found on the active tab.
 // A popup opened as a page is its own tab, so the e2e build reads the tab to
 // report on from `?tab=<id>`.
-import { test, expect, openCoretax, openList } from './fixtures';
+import { test, expect, openCoretax, openList, seedPickedFolder } from './fixtures';
 import type { BrowserContext, Worker } from '@playwright/test';
 
 async function openPopupFor(context: BrowserContext, sw: Worker, extensionId: string) {
@@ -38,6 +38,35 @@ test('reports one list on the e-Faktur page', async ({ page, context, sw, extens
   const popup = await openPopupFor(context, sw, extensionId);
   await expect(popup.getByText('1 Document List terdeteksi di halaman ini')).toBeVisible();
   await expect(popup.getByText('e-invoice-portal/output-tax#1')).toBeVisible();
+});
+
+test('says no Batch runs in the tab when idle', async ({ page, context, sw, extensionId }) => {
+  await openList(page, 'efaktur');
+  await expect(page.locator('ctd-batch-button')).toHaveCount(1);
+
+  const popup = await openPopupFor(context, sw, extensionId);
+  await expect(popup.getByText('Tidak ada Batch berjalan di tab ini.')).toBeVisible();
+  await expect(popup.getByText(/Folder: belum dipilih/)).toBeVisible();
+});
+
+test.describe('a running Batch', () => {
+  // Slow Documents keep the Batch running while the popup is open.
+  test.use({ replicaOptions: { efaktur: { rowCount: 3, onDocument: () => ({ kind: 'ok', delayMs: 1500 }) } } });
+
+  test('is reported with its list and progress', async ({ page, context, sw, extensionId }) => {
+    await seedPickedFolder(sw);
+    await openList(page, 'efaktur');
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    const host = page.locator('ctd-batch-button');
+    await host.getByRole('button', { name: /Unduh semua PDF/ }).click();
+    await host.getByRole('radio', { name: 'Halaman ini saja' }).check();
+    await host.getByRole('button', { name: 'Mulai' }).click();
+    await expect(page.locator('ctd-batch-card').getByText(/dari 3 baris/)).toBeVisible();
+
+    const popup = await openPopupFor(context, sw, extensionId);
+    await expect(popup.getByText(/Batch berjalan di e-invoice-portal\/output-tax#1/)).toBeVisible();
+    await expect(popup.getByText(/Folder: Picked/)).toBeVisible();
+  });
 });
 
 test.describe('no Document List', () => {
