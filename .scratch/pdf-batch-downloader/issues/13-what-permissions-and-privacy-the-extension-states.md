@@ -33,3 +33,5 @@ Resolved 2026-12-11 by grilling with the human ("Semua sudah OK"). Facts from th
    - that all of it stays on the device, except that settings travel with the browser's own account sync when the user has it on;
    - no analytics, no server of the extension's own, and no network requests besides Coretax's own;
    - that removing the extension removes its data, while saved PDFs stay where they are.
+
+- 2026-12-11, amended with the human during the build (ticket 21): the catcher also keeps each list's latest `TotalRecords` and list request parameters in page memory outside a Batch, never stored, so a Batch started on page 1 knows its total. `PRIVACY.md` must say so. Rejected: forcing a list reload at Batch start.
