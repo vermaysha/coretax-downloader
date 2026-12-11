@@ -249,7 +249,10 @@ function context(run: BatchRun, deps: BatchDeps, emit: (event: BatchEvent) => vo
     failuresInRow: 0,
     pauseDue: null,
     emit(event) {
-      if (event.type === 'failed') outcome.failures.push({ page: event.page, row: event.row, document: event.document, reason: event.reason });
+      if (event.type === 'failed') {
+        const { type: _type, ...failure } = event;
+        outcome.failures.push(failure);
+      }
       if (event.type === 'saved') outcome.savedFileNames = [...savedFileNames];
       emit(event);
     },
@@ -486,9 +489,11 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
   await settled(ctx);
   // e-Faktur re-renders rows after each download: take the button again and re-check §3.
   const rowElement = dataRows(ctx.run.table)[rowIndex];
-  const button = rowPdfButtons(rowElement)[buttonIndex];
+  const buttons = rowPdfButtons(rowElement);
+  const button = buttons[buttonIndex];
+  const at = { page, row, document, pdfButtons: buttons.length };
   if (!rowElement || !button || button.disabled || !isPdfButton(button)) {
-    return emit({ type: 'failed', page, row, document, reason: 'Tombol PDF tidak ditemukan lagi' });
+    return emit({ type: 'failed', ...at, reason: 'Tombol PDF tidak ditemukan lagi' });
   }
 
   emit({ type: 'document', row, document });
@@ -498,9 +503,10 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
   if (response && response.kind !== 'document') throw problemStop(response, ctx);
 
   // Spec §6: a timeout, a server error or an empty PDF counts towards the pause.
-  if (!response) return documentFailed(ctx, row, document, 'waktu habis');
+  if (!response) return documentFailed(ctx, { ...at, reason: 'waktu habis' });
+  const fileName = response.fileName ? { fileName: response.fileName } : {};
   if (!response.ok || !response.content) {
-    return documentFailed(ctx, row, document, response.message || 'Coretax tidak mengirim dokumen');
+    return documentFailed(ctx, { ...at, ...fileName, reason: response.message || 'Coretax tidak mengirim dokumen' });
   }
   ctx.failuresInRow = 0;
   if (response.fileName && ctx.savedFileNames.has(response.fileName)) {
@@ -509,16 +515,16 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
 
   const { name, fallback } = deps.naming({ fileName: response.fileName, row: rowElement });
   const result = await deps.writer.write({ subfolder: ctx.subfolder, name, base64: response.content });
-  if (!result.ok) return emit({ type: 'failed', page, row, document, reason: `Gagal menyimpan: ${result.error}` });
+  if (!result.ok) return emit({ type: 'failed', ...at, ...fileName, reason: `Gagal menyimpan: ${result.error}` });
   if (response.fileName) ctx.savedFileNames.add(response.fileName);
-  if (fallback) emit({ type: 'name-fallback', row, document, reason: fallback });
+  if (fallback) emit({ type: 'name-fallback', ...at, ...fileName, reason: fallback });
   emit({ type: 'saved', row, document, name: result.name, fileName: response.fileName });
 }
 
 /** Records a failed Document; the fifth in a row pauses the Batch before the next Document. */
-function documentFailed(ctx: RowContext, row: number, document: number, reason: string) {
-  ctx.emit({ type: 'failed', page: ctx.page, row, document, reason });
-  if (++ctx.failuresInRow >= FAILURES_BEFORE_PAUSE) ctx.pauseDue = reason;
+function documentFailed(ctx: RowContext, failure: BatchFailure) {
+  ctx.emit({ type: 'failed', ...failure });
+  if (++ctx.failuresInRow >= FAILURES_BEFORE_PAUSE) ctx.pauseDue = failure.reason;
 }
 
 /** Spec §6 pause, when due: waits for "Lanjutkan"; "Hentikan" stops the Batch. */

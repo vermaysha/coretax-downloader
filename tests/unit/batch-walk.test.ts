@@ -49,7 +49,7 @@ describe('runBatch over every filtered row', () => {
     const h = harness([[['a.pdf']], [['bad.pdf']]]);
     h.deps.writer.write = async (req) => (req.name === 'bad.pdf' ? { ok: false, error: 'disk' } : { ok: true, name: req.name });
     const view = await walk(h);
-    expect(view.failures).toEqual([{ page: 2, row: 1, document: 1, reason: 'Gagal menyimpan: disk' }]);
+    expect(view.failures).toEqual([{ page: 2, row: 1, document: 1, pdfButtons: 1, fileName: 'bad.pdf', reason: 'Gagal menyimpan: disk' }]);
   });
 
   it('pauses after five failures in a row before turning to the next page, and finishes on the last', async () => {
@@ -191,7 +191,7 @@ describe('"Coba lagi yang gagal"', () => {
     h.deps.writer.write = async (req) => (req.name === 'b.pdf' ? { ok: false, error: 'disk' } : (h.writes.push(req), { ok: true, name: req.name }));
     const previous = await runBatch({ table: h.list.table, scope: 'page', signal: new AbortController().signal }, h.deps, (e) => h.events.push(e));
     const result = await retry(h, previous, 'page');
-    expect(result.failures).toEqual([{ page: 1, row: 2, document: 1, reason: 'Gagal menyimpan: disk' }]);
+    expect(result.failures).toEqual([{ page: 1, row: 2, document: 1, pdfButtons: 1, fileName: 'b.pdf', reason: 'Gagal menyimpan: disk' }]);
     expect(h.events.reduce(reduceBatch, initialView()).failures).toHaveLength(1);
   });
 

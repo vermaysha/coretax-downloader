@@ -53,6 +53,9 @@ for (const kind of ['efaktur', 'ebupot'] as const) {
       await expect(card(page).getByText('2 gagal:')).toBeVisible();
       await expect(card(page).getByText('Dokumen sedang diproses')).toBeVisible();
       await expect(card(page).getByText('Coretax tidak mengirim dokumen')).toBeVisible();
+      // Page and row, plus the server's FileName when a response arrived; no button index for one-PDF rows.
+      await expect(card(page).getByText('Halaman 1 · baris 1', { exact: true })).toBeVisible();
+      await expect(card(page).getByText(`Halaman 1 · baris 3 · ${fileOf(kind, 3)}`)).toBeVisible();
 
       const before = await readPickedFolder(sw);
       const [subfolder] = Object.keys(before);

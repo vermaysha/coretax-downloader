@@ -105,7 +105,7 @@ describe('the Document limit', () => {
     await vi.advanceTimersByTimeAsync(1);
     await done;
     expect(h.writes).toEqual(['b.pdf']);
-    expect(view(h)).toMatchObject({ phase: 'finished', failures: [{ page: 1, row: 1, document: 1, reason: 'waktu habis' }] });
+    expect(view(h)).toMatchObject({ phase: 'finished', failures: [{ page: 1, row: 1, document: 1, pdfButtons: 1, reason: 'waktu habis' }] });
   });
 
   it('is the limit the content script waits for a Document response', async () => {
