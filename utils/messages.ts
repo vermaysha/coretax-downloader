@@ -71,5 +71,6 @@ export function openFolderPage(): void {
 export function folderSummary(access: WriterAccess): string {
   if (access.state === 'none') return 'belum dipilih';
   if (access.state === 'granted') return access.folder;
+  if (access.state === 'downloads-permission') return 'Downloads (perlu izin)';
   return `${access.folder} (perlu izin)`;
 }
