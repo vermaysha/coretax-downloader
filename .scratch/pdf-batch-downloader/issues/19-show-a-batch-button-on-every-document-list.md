@@ -1,6 +1,6 @@
 # Show a Batch button on every Document List
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 18
 
 ## What to build
@@ -9,6 +9,6 @@ Implement recognition per [spec](../spec.md) §3 and the Batch button and popove
 
 ## Acceptance criteria
 
-- [ ] Unit tests: the §3 rule accepts PDF buttons in eBupot-like and e-Faktur-like rows and rejects toolbar/header/paginator buttons and Edit/Cancel buttons; key derivation strips locale/query/hash and adds `#n`.
-- [ ] E2E: the button appears after the replica's slow first load, and disappears when the table goes.
-- [ ] A page with two tables gets two buttons.
+- [x] Unit tests: the §3 rule accepts PDF buttons in eBupot-like and e-Faktur-like rows and rejects toolbar/header/paginator buttons and Edit/Cancel buttons; key derivation strips locale/query/hash and adds `#n`.
+- [x] E2E: the button appears after the replica's slow first load, and disappears when the table goes.
+- [x] A page with two tables gets two buttons.
