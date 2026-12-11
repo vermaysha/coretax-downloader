@@ -70,11 +70,14 @@
         {$view.counts.duplicate} duplikat dilewati
       </span>
     </p>
+    {#if $view.warning}
+      <p class="warn" role="note">⚠ {$view.warning}</p>
+    {/if}
     {#if $view.failures.length}
       <p class="fail"><b>{$view.failures.length} gagal:</b></p>
       <ul>
-        {#each $view.failures as f (`${f.row}-${f.document}`)}
-          <li>Baris {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+        {#each $view.failures as f (`${f.page}-${f.row}-${f.document}`)}
+          <li>{#if $view.scope === 'all'}Halaman {f.page} · baris{:else}Baris{/if} {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
         {/each}
       </ul>
     {/if}
@@ -129,6 +132,9 @@
   }
   .fail {
     color: #b3261e;
+  }
+  .warn {
+    color: #8a5a00;
   }
   .counts {
     font-size: 12px;

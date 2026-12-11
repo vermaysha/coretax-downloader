@@ -1,5 +1,11 @@
+<script lang="ts" module>
+  /** This list's share of the tab's Batch: none, this list's (with its count), or another list's. */
+  export type ButtonBatch = { state: 'idle' } | { state: 'mine'; label: string } | { state: 'other' };
+</script>
+
 <script lang="ts">
   // Batch button and popover in a Document List's toolbar (spec §11, variant A).
+  import type { Readable } from 'svelte/store';
   import type { BatchScope } from '@/utils/batch';
 
   interface Props {
@@ -11,16 +17,24 @@
     onStart: (scope: BatchScope) => void;
     /** Opens the extension settings. */
     onOpenSettings: () => void;
+    /** The Batch in this tab, as it concerns this list. */
+    batch: Readable<ButtonBatch>;
   }
 
-  let { naming, loadFolder, onStart, onOpenSettings }: Props = $props();
+  let { naming, loadFolder, onStart, onOpenSettings, batch }: Props = $props();
+  const busy = $derived($batch.state !== 'idle');
 
   let open = $state(false);
   let folder = $state('…');
   let scope = $state<BatchScope>('all');
   const name = `ctd-scope-${Math.random().toString(36).slice(2)}`;
 
+  $effect(() => {
+    if (busy) open = false;
+  });
+
   function toggle() {
+    if (busy) return;
     open = !open;
     if (open) {
       loadFolder().then(
@@ -37,8 +51,16 @@
 </script>
 
 <span class="wrap">
-  <button type="button" class="batch" aria-expanded={open} onclick={toggle}>
-    ⬇ Unduh semua PDF
+  <button
+    type="button"
+    class="batch"
+    aria-expanded={open}
+    aria-busy={$batch.state === 'mine'}
+    disabled={$batch.state === 'other'}
+    title={$batch.state === 'other' ? 'Batch lain sedang berjalan di tab ini' : undefined}
+    onclick={toggle}
+  >
+    {$batch.state === 'mine' ? $batch.label : '⬇ Unduh semua PDF'}
   </button>
   {#if open}
     <div class="pop" role="dialog" aria-label="Unduh semua PDF">
@@ -76,6 +98,10 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
+  }
+  .batch:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .pop {
     position: absolute;

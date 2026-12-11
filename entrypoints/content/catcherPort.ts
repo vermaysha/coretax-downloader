@@ -1,28 +1,23 @@
 // The content script's side of the catcher protocol: arm/disarm with an
 // acknowledgement, and wait for the next Document response.
-import type { CatcherPort } from '@/utils/batchRunner';
+import type { CatcherPort, ListSeen } from '@/utils/batchRunner';
 import { CATCHER_TAG, isFromCatcher, type ToCatcher } from '@/utils/catcherProtocol';
 import type { DocumentResponse } from '@/utils/envelope';
 
 const ACK_LIMIT_MS = 2_000;
 
-export interface ContentCatcherPort extends CatcherPort {
-  /** Latest `TotalRecords` seen while armed (ticket 21 uses it for progress). */
-  lastTotalRecords(): number | null;
-}
-
-export function createCatcherPort(): ContentCatcherPort {
+export function createCatcherPort(): CatcherPort {
   let nextId = 1;
-  const acks = new Map<number, () => void>();
+  const acks = new Map<number, (last: ListSeen | null) => void>();
   let waiter: ((response: DocumentResponse | null) => void) | null = null;
-  let totalRecords: number | null = null;
+  let lists: ListSeen[] = [];
 
   window.addEventListener('message', (event) => {
     if (event.source !== window || !isFromCatcher(event.data)) return;
     const message = event.data;
-    if (message.kind === 'armed') acks.get(message.id)?.();
+    if (message.kind === 'armed') acks.get(message.id)?.(message.last);
     else if (message.kind === 'document') waiter?.(message.response);
-    else if (message.kind === 'list') totalRecords = message.totalRecords;
+    else if (message.kind === 'list') lists.push(message.list);
   });
 
   function setArmed(on: boolean): Promise<void> {
@@ -32,9 +27,11 @@ export function createCatcherPort(): ContentCatcherPort {
         acks.delete(id);
         reject(new Error('Extension tidak terhubung ke halaman; muat ulang halaman lalu coba lagi.'));
       }, ACK_LIMIT_MS);
-      acks.set(id, () => {
+      acks.set(id, (last) => {
         clearTimeout(timer);
         acks.delete(id);
+        // A Batch starts from the list showing when it was armed.
+        lists = on && last ? [last] : [];
         resolve();
       });
       window.postMessage({ tag: CATCHER_TAG, from: 'ext', kind: 'arm', on, id } satisfies ToCatcher, location.origin);
@@ -56,6 +53,6 @@ export function createCatcherPort(): ContentCatcherPort {
         waiter = finish;
       });
     },
-    lastTotalRecords: () => totalRecords,
+    takeLists: () => lists.splice(0),
   };
 }
