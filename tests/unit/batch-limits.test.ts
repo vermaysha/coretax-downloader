@@ -219,6 +219,8 @@ describe('five failures in a row', () => {
 
 describe('an expired session', () => {
   const session = 'Sesi Coretax berakhir. Silakan login lagi, lalu jalankan ulang.';
+  const addressChanged =
+    'Halaman berpindah atau sesi Coretax berakhir. Silakan buka lagi daftarnya (login lagi bila perlu), lalu jalankan ulang.';
 
   it('stops the Batch, keeping what was saved', async () => {
     const h = harness((f) => (f === 'b.pdf' ? { kind: 'session', detail: 'HTTP 401' } : ok(f)));
@@ -234,7 +236,7 @@ describe('an expired session', () => {
     h.deps.address = () => address;
     h.deps.writer.write = async (req) => ((address = 'https://coretaxdjp.pajak.go.id/login'), { ok: true, name: req.name });
     const outcome = await start(h, table(['a.pdf', 'b.pdf']));
-    expect(outcome).toMatchObject({ end: 'stopped', cause: 'session', reason: session });
+    expect(outcome).toMatchObject({ end: 'stopped', cause: 'session', reason: addressChanged });
   });
 });
 

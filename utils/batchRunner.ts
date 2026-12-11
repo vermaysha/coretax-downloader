@@ -108,6 +108,9 @@ export interface BatchRun {
 
 const STOPPED_BY_USER = 'Dihentikan oleh Anda. File yang sudah tersimpan tetap ada.';
 const SESSION_ENDED = 'Sesi Coretax berakhir. Silakan login lagi, lalu jalankan ulang.';
+/** The tab left the Document List: a navigation or an expired session, the Batch cannot tell which. */
+const LEFT_LIST =
+  'Halaman berpindah atau sesi Coretax berakhir. Silakan buka lagi daftarnya (login lagi bila perlu), lalu jalankan ulang.';
 const CORETAX_CHANGED = 'Coretax berubah; extension perlu diperbarui';
 const PAGE_TIMEOUT = 'Halaman tidak selesai dimuat';
 
@@ -401,7 +404,7 @@ class ListWatch {
   /** Throws when the list or the address changed; `moving` accepts a new page. */
   check() {
     const moving = this.moving;
-    if (this.deps.address() !== this.address || !this.table.isConnected) throw new BatchStop('session', SESSION_ENDED);
+    if (this.deps.address() !== this.address || !this.table.isConnected) throw new BatchStop('session', LEFT_LIST);
     for (const list of this.deps.catcher.takeLists()) {
       const known = this.sources.get(list.source);
       if (moving) this.own = list.source;

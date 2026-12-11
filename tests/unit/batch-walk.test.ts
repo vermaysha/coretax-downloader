@@ -145,7 +145,10 @@ describe('runBatch over every filtered row', () => {
         return { ok: true, name: req.name };
       };
       const view = await walk(h);
-      expect(view).toMatchObject({ phase: 'stopped', stopReason: 'Sesi Coretax berakhir. Silakan login lagi, lalu jalankan ulang.' });
+      expect(view).toMatchObject({
+        phase: 'stopped',
+        stopReason: 'Halaman berpindah atau sesi Coretax berakhir. Silakan buka lagi daftarnya (login lagi bila perlu), lalu jalankan ulang.',
+      });
       expect(h.writes).toHaveLength(1);
     });
   });
