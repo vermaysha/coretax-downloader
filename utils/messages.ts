@@ -1,6 +1,7 @@
 // Messages between extension parts (runtime / tabs messaging).
 
 import type { BatchView } from './batchState';
+import { detectSaveRoute, type SaveRoute } from './saveRoute';
 import type { WriteRequest, WriteResult, WriterAccess } from './writer';
 
 /** Popup → content script: which Document Lists does this tab have? */
@@ -40,12 +41,25 @@ export interface OpenFolderPageMessage {
 /** Content script / popup → service worker: folder access now. Answer: `WriterAccess`. */
 export interface FolderAccessMessage {
   type: 'ctd:folder-access';
+  /** Detected in the sender's window; absent means the folder route. */
+  route?: SaveRoute;
 }
 
 /** Content script → service worker: write one Document. Answer: `WriteResult`. */
 export interface WriteDocumentMessage {
   type: 'ctd:write-document';
   request: WriteRequest;
+  route?: SaveRoute;
+}
+
+/** Card → service worker: "Sudah dimatikan, mulai" on the Downloads warning (spec §7). */
+export interface ConfirmDownloadsWarningMessage {
+  type: 'ctd:confirm-downloads-warning';
+}
+
+/** Card → service worker: "Buka folder" on the fallback route (`downloads.show`). */
+export interface ShowLastDownloadMessage {
+  type: 'ctd:show-last-download';
 }
 
 export type ExtensionMessage =
@@ -53,13 +67,21 @@ export type ExtensionMessage =
   | OpenSettingsMessage
   | OpenFolderPageMessage
   | FolderAccessMessage
-  | WriteDocumentMessage;
+  | WriteDocumentMessage
+  | ConfirmDownloadsWarningMessage
+  | ShowLastDownloadMessage;
 
 export type { WriteResult, WriterAccess };
 
-/** Asks the service worker for folder access. */
-export async function requestFolderAccess(): Promise<WriterAccess> {
-  return (await browser.runtime.sendMessage({ type: 'ctd:folder-access' } satisfies FolderAccessMessage)) as WriterAccess;
+/** Asks the service worker for save access on this browser's route. */
+export async function requestFolderAccess(route?: SaveRoute): Promise<WriterAccess> {
+  const message = { type: 'ctd:folder-access', route: route ?? (await detectSaveRoute()) } satisfies FolderAccessMessage;
+  return (await browser.runtime.sendMessage(message)) as WriterAccess;
+}
+
+/** Asks the service worker to write one Document on `route`. */
+export async function writeDocument(request: WriteRequest, route: SaveRoute): Promise<WriteResult> {
+  return (await browser.runtime.sendMessage({ type: 'ctd:write-document', request, route } satisfies WriteDocumentMessage)) as WriteResult;
 }
 
 /** Asks the service worker to open the folder page. */
@@ -71,5 +93,6 @@ export function openFolderPage(): void {
 export function folderSummary(access: WriterAccess): string {
   if (access.state === 'none') return 'belum dipilih';
   if (access.state === 'granted') return access.folder;
+  if (access.state === 'downloads-permission') return 'Downloads (perlu izin)';
   return `${access.folder} (perlu izin)`;
 }

@@ -87,7 +87,8 @@ async function waitForAccess(run: BatchRun, deps: BatchDeps, emit: (event: Batch
   if (access.state === 'granted') return access.folder;
 
   emit({ type: 'access-needed', access });
-  deps.openFolderPage();
+  // The Downloads warning is answered in the card itself; everything else in the folder page.
+  if (access.state !== 'downloads-warning') deps.openFolderPage();
   while (access.state !== 'granted') {
     await deps.wait(ACCESS_POLL_MS);
     if (run.signal.aborted) return null;

@@ -2,6 +2,8 @@
 // the Coretax origin routed to the replica (spec §13).
 
 import { test as base, chromium, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createReplica, type Replica, type ReplicaOptions } from '../replica/backend';
 import { CORETAX_ORIGIN, routeReplica, type RouteOptions } from '../replica/route';
@@ -15,6 +17,14 @@ interface Fixtures {
   replicaOptions: ReplicaOptions;
   /** Extra replica pages for this test. */
   replicaRoutes: RouteOptions;
+  /**
+   * Fallback-route tests: Chrome's default download behaviour into a temporary
+   * folder (`downloadDir`), so `downloads.download` keeps `Coretax/<sub>/<name>`.
+   * Playwright's own behaviour renames every download to a GUID.
+   */
+  realDownloads: boolean;
+  /** The browser's Downloads folder when `realDownloads` is on. */
+  downloadDir: string;
   replica: Replica;
   context: BrowserContext;
   /** The extension's service worker. */
@@ -25,19 +35,40 @@ interface Fixtures {
 export const test = base.extend<Fixtures>({
   replicaOptions: [{}, { option: true }],
   replicaRoutes: [{}, { option: true }],
+  realDownloads: [false, { option: true }],
+
+  downloadDir: async ({}, use) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'ctd-dl-'));
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true });
+  },
 
   replica: async ({ replicaOptions }, use) => {
     await use(createReplica(replicaOptions));
   },
 
-  context: async ({ replica, replicaRoutes }, use) => {
-    const context = await chromium.launchPersistentContext('', {
+  context: async ({ replica, replicaRoutes, realDownloads, downloadDir }, use) => {
+    let userDataDir = '';
+    if (realDownloads) {
+      userDataDir = mkdtempSync(path.join(os.tmpdir(), 'ctd-profile-'));
+      mkdirSync(path.join(userDataDir, 'Default'));
+      writeFileSync(
+        path.join(userDataDir, 'Default', 'Preferences'),
+        JSON.stringify({ download: { default_directory: downloadDir, prompt_for_download: false } }),
+      );
+    }
+    const context = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chromium', // new headless; the only way to run extensions headless
       args: [`--disable-extensions-except=${EXTENSION_DIR}`, `--load-extension=${EXTENSION_DIR}`],
     });
+    if (realDownloads) {
+      const page = context.pages()[0] ?? (await context.newPage());
+      await (await context.newCDPSession(page)).send('Browser.setDownloadBehavior', { behavior: 'default' });
+    }
     await routeReplica(context, replica, replicaRoutes);
     await use(context);
     await context.close();
+    if (userDataDir) rmSync(userDataDir, { recursive: true, force: true });
   },
 
   page: async ({ context }, use) => {
@@ -102,4 +133,28 @@ export async function browserDownloads(sw: Worker): Promise<unknown[]> {
 /** Opens any routed Coretax path, e.g. a page added through `replicaRoutes`. */
 export async function openCoretax(page: Page, pathname: string) {
   await page.goto(CORETAX_ORIGIN + pathname);
+}
+
+/**
+ * Makes the extension behave as on a browser without `showDirectoryPicker`
+ * (e.g. Brave), through the e2e build's seam (spec §7 fallback).
+ */
+export async function hideFolderPicker(sw: Worker) {
+  await sw.evaluate(async () => {
+    await (globalThis as unknown as { ctdTest: { hideFolderPicker(): Promise<void> } }).ctdTest.hideFolderPicker();
+  });
+}
+
+/** Files under `dir`, as `{ "<relative path>": "<first bytes>" }`. */
+export function readDownloadFolder(dir: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  const walk = (at: string) => {
+    for (const name of readdirSync(at)) {
+      const full = path.join(at, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else files[path.relative(dir, full).split(path.sep).join('/')] = readFileSync(full, 'latin1').slice(0, 8);
+    }
+  };
+  walk(dir);
+  return files;
 }

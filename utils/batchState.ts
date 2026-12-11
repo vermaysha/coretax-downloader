@@ -35,6 +35,8 @@ export interface BatchView {
   scope: BatchScope;
   /** Card heading while access is missing. */
   accessTitle: string;
+  /** What is missing while phase is 'access-needed' (the card picks its buttons by it). */
+  accessState: Exclude<WriterAccess, { state: 'granted' }>['state'] | '';
   folder: string;
   subfolder: string;
   /** Rows in scope ("X dari Y baris"). */
@@ -50,11 +52,21 @@ export interface BatchView {
   stopReason: string;
 }
 
+const ACCESS_TITLES: Record<BatchView['accessState'] & string, string> = {
+  '': '',
+  none: 'Pilih folder dulu',
+  prompt: 'Akses folder diperlukan',
+  denied: 'Akses folder diperlukan',
+  'downloads-permission': 'Browser ini tidak mendukung pilih folder; izinkan extension menyimpan lewat Downloads',
+  'downloads-warning': 'Matikan "Tanyakan lokasi penyimpanan setiap file sebelum mendownload"',
+};
+
 export function initialView(): BatchView {
   return {
     phase: 'idle',
     scope: 'page',
     accessTitle: '',
+    accessState: '',
     folder: '',
     subfolder: '',
     total: 0,
@@ -77,11 +89,12 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
       return {
         ...view,
         phase: 'access-needed',
-        accessTitle: event.access.state === 'none' ? 'Pilih folder dulu' : 'Akses folder diperlukan',
-        folder: event.access.state === 'none' ? '' : event.access.folder,
+        accessTitle: ACCESS_TITLES[event.access.state],
+        accessState: event.access.state,
+        folder: 'folder' in event.access ? event.access.folder : '',
       };
     case 'started':
-      return { ...view, phase: 'running', scope: event.scope, total: event.total, page: event.page, folder: event.folder, subfolder: event.subfolder };
+      return { ...view, phase: 'running', accessState: '', scope: event.scope, total: event.total, page: event.page, folder: event.folder, subfolder: event.subfolder };
     case 'document':
       return { ...view, current: `baris ${event.row}, dokumen ${event.document}` };
     case 'saved':

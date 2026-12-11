@@ -3,6 +3,7 @@
   // progress, and the end report. Renders a BatchView; holds no Batch logic.
   import type { Readable } from 'svelte/store';
   import type { BatchView } from '@/utils/batchState';
+  import type { SaveRoute } from '@/utils/saveRoute';
 
   interface Props {
     view: Readable<BatchView>;
@@ -11,9 +12,16 @@
     onStop: () => void;
     onClose: () => void;
     onOpenFolderPage: () => void;
+    /** Save route of this Batch; the fallback has a "Buka folder" button. */
+    route: Readable<SaveRoute>;
+    /** "Sudah dimatikan, mulai" on the one-time Downloads warning. */
+    onConfirmDownloadsWarning: () => void;
+    /** "Buka folder": shows the last download in the file manager. */
+    onShowFolder: () => void;
   }
 
-  let { view, title, onStop, onClose, onOpenFolderPage }: Props = $props();
+  let { view, title, onStop, onClose, onOpenFolderPage, route, onConfirmDownloadsWarning, onShowFolder }: Props =
+    $props();
 
   const scopeLabel = (scope: BatchView['scope']) => (scope === 'all' ? 'semua hasil filter' : 'halaman ini');
   const percent = (v: BatchView) => (v.total ? Math.round((v.processed / v.total) * 100) : 0);
@@ -34,6 +42,28 @@
 
   {#if $view.phase === 'checking'}
     <p class="muted">Memeriksa akses folder…</p>
+  {:else if $view.phase === 'access-needed' && $view.accessState === 'downloads-warning'}
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ctd-warning-title">
+      <p id="ctd-warning-title">
+        <b>Matikan "Tanyakan lokasi penyimpanan setiap file sebelum mendownload"</b>
+      </p>
+      <p>
+        PDF disimpan lewat Downloads ke <b>{$view.folder}</b>. Jika pengaturan browser itu menyala, browser
+        akan bertanya untuk setiap PDF. Extension tidak bisa membaca pengaturan ini.
+      </p>
+      <p class="muted">Buka Pengaturan browser → Download, lalu matikan pilihan tersebut.</p>
+      <div class="actions">
+        <button type="button" class="primary" onclick={onConfirmDownloadsWarning}>Sudah dimatikan, mulai</button>
+        <button type="button" class="ghost" onclick={onStop}>Batal</button>
+      </div>
+    </div>
+  {:else if $view.phase === 'access-needed' && $view.accessState === 'downloads-permission'}
+    <p><b>{$view.accessTitle}</b></p>
+    <p class="muted">Izinkan di halaman folder. Batch dimulai setelah izin diberikan.</p>
+    <div class="actions">
+      <button type="button" class="primary" onclick={onOpenFolderPage}>Buka halaman folder</button>
+      <button type="button" class="ghost" onclick={onStop}>Batal</button>
+    </div>
   {:else if $view.phase === 'access-needed'}
     <p><b>{$view.accessTitle}</b></p>
     <p class="muted">
@@ -86,7 +116,12 @@
         {/each}
       </ul>
     {/if}
-    <div class="actions"><button type="button" class="ghost" onclick={onClose}>Tutup</button></div>
+    <div class="actions">
+      {#if $route === 'downloads' && $view.counts.saved > 0}
+        <button type="button" class="primary" onclick={onShowFolder}>Buka folder</button>
+      {/if}
+      <button type="button" class="ghost" onclick={onClose}>Tutup</button>
+    </div>
   {/if}
 </section>
 
@@ -164,6 +199,12 @@
     padding: 5px 12px;
     font: inherit;
     cursor: pointer;
+  }
+  .modal {
+    border: 1px solid #cfd5e1;
+    border-radius: 8px;
+    padding: 10px;
+    background: #fffbea;
   }
   .primary {
     background: #1f2a5a;
