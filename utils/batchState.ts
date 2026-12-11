@@ -16,6 +16,8 @@ export type BatchEvent =
   | { type: 'saved'; row: number; document: number; name: string }
   | { type: 'failed'; row: number; document: number; reason: string }
   | { type: 'duplicate'; row: number; document: number; name: string }
+  /** A saved Document used its original name: a "per kolom" cell was empty or its header gone (spec §8). */
+  | { type: 'name-fallback'; row: number; document: number; reason: string }
   | { type: 'no-document'; row: number }
   /** Every Document of a row was handled. */
   | { type: 'row-done'; row: number }
@@ -43,6 +45,8 @@ export interface BatchView {
   current: string;
   counts: { saved: number; failed: number; noDocument: number; duplicate: number };
   failures: BatchFailure[];
+  /** Documents saved under their original name instead of the column name. */
+  nameFallbacks: BatchFailure[];
   stopReason: string;
 }
 
@@ -59,6 +63,7 @@ export function initialView(): BatchView {
     current: '',
     counts: { saved: 0, failed: 0, noDocument: 0, duplicate: 0 },
     failures: [],
+    nameFallbacks: [],
     stopReason: '',
   };
 }
@@ -89,6 +94,8 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
       };
     case 'duplicate':
       return { ...view, counts: { ...counts, duplicate: counts.duplicate + 1 } };
+    case 'name-fallback':
+      return { ...view, nameFallbacks: [...view.nameFallbacks, { row: event.row, document: event.document, reason: event.reason }] };
     case 'no-document':
       return { ...view, counts: { ...counts, noDocument: counts.noDocument + 1 } };
     case 'row-done':

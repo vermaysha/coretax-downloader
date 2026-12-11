@@ -8,7 +8,7 @@ import { runBatch, type BatchDeps } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
 import type { WriteRequest, WriterAccess } from '@/utils/writer';
-import { originalName } from '@/utils/naming';
+import { columnNaming, originalName } from '@/utils/naming';
 
 /** A Document List: each row lists its PDF buttons as file names, `null` = disabled. */
 function table(rows: (string | null)[][]): HTMLTableElement {
@@ -94,6 +94,22 @@ describe('runBatch on the current page', () => {
       subfolder: 'Pajak Keluaran 2026-12-11 14.30',
       counts: { saved: 3, failed: 0, noDocument: 2, duplicate: 0 },
     });
+  });
+
+  it('names Documents "per kolom" from the clicked row', async () => {
+    const h = harness();
+    h.deps.naming = columnNaming({ columns: ['Nomor'], separator: '_' });
+    const view = await run(h, table([['FK_1.pdf'], ['FK_2.pdf']]));
+    expect(h.writes.map((w) => w.name)).toEqual(['NO-1.pdf', 'NO-2.pdf']);
+    expect(view.nameFallbacks).toEqual([]);
+  });
+
+  it('reports each Document that fell back to its original name, and why', async () => {
+    const h = harness();
+    h.deps.naming = columnNaming({ columns: ['Nomor', 'NPWP'], separator: '_' });
+    const view = await run(h, table([['FK_1.pdf']]));
+    expect(h.writes.map((w) => w.name)).toEqual(['FK_1.pdf']);
+    expect(view.nameFallbacks).toEqual([{ row: 1, document: 1, reason: 'kolom "NPWP" tidak ada lagi' }]);
   });
 
   it('holds the catcher armed only during the Batch', async () => {
