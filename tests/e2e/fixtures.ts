@@ -62,6 +62,43 @@ export async function openList(page: Page, kind: ListKind) {
   await page.goto(CORETAX_ORIGIN + LISTS[kind].pagePath);
 }
 
+/**
+ * Makes an OPFS directory of the extension origin "the picked folder" (spec §13),
+ * through the e2e build's service-worker seam.
+ */
+export async function seedPickedFolder(sw: Worker, name = 'Picked') {
+  await sw.evaluate(async (folder) => {
+    await (globalThis as unknown as { ctdTest: { seedOpfsFolder(n: string): Promise<void> } }).ctdTest.seedOpfsFolder(folder);
+  }, name);
+}
+
+/** Files under the seeded folder, as `{ "<subfolder>": { "<file>": "<first bytes>" } }`. */
+export async function readPickedFolder(sw: Worker, name = 'Picked'): Promise<Record<string, Record<string, string>>> {
+  return sw.evaluate(async (folder) => {
+    type Dir = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
+    const root = (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)) as Dir;
+    const tree: Record<string, Record<string, string>> = {};
+    for await (const [subName, sub] of root.entries()) {
+      if (sub.kind !== 'directory') continue;
+      tree[subName] = {};
+      for await (const [fileName, file] of (sub as Dir).entries()) {
+        if (file.kind !== 'file') continue;
+        const text = await (await (file as FileSystemFileHandle).getFile()).text();
+        tree[subName][fileName] = text.slice(0, 8);
+      }
+    }
+    return tree;
+  }, name);
+}
+
+/** Every entry in the browser's download list. */
+export async function browserDownloads(sw: Worker): Promise<unknown[]> {
+  return sw.evaluate(async () => {
+    const { chrome } = globalThis as unknown as { chrome: { downloads: { search(q: object): Promise<unknown[]> } } };
+    return chrome.downloads.search({});
+  });
+}
+
 /** Opens any routed Coretax path, e.g. a page added through `replicaRoutes`. */
 export async function openCoretax(page: Page, pathname: string) {
   await page.goto(CORETAX_ORIGIN + pathname);

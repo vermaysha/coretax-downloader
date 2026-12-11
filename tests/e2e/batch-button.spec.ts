@@ -41,14 +41,6 @@ test.describe('e-Faktur-like page', () => {
     await host.getByRole('button', { name: 'Batal' }).click();
     await expect(host.getByRole('button', { name: 'Mulai' })).toHaveCount(0);
   });
-
-  test('Mulai does not click any row yet', async ({ page, replica }) => {
-    await openList(page, 'efaktur');
-    await batchButtons(page).click();
-    await page.locator('ctd-batch-button').getByRole('button', { name: 'Mulai' }).click();
-    await page.waitForTimeout(500);
-    expect(replica.requests.filter((r) => r.kind === 'download')).toEqual([]);
-  });
 });
 
 test.describe('a page with two Document Lists', () => {

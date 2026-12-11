@@ -12,6 +12,8 @@ export interface BatchButtonsOptions {
   /** "Mulai" was pressed on one list's popover. */
   onStart: (request: BatchRequest) => void;
   onOpenSettings: () => void;
+  /** One-line folder state for the popover summary. */
+  loadFolder: () => Promise<string>;
 }
 
 interface Mounted {
@@ -44,9 +46,9 @@ export function startBatchButtons(ctx: ContentScriptContext, options: BatchButto
         mount(BatchButton, {
           target: container,
           props: {
-            // Ticket 24 makes these follow the settings; these are the §9 defaults.
+            // Ticket 24 makes naming follow the settings; "asli" is the §9 default.
             naming: 'asli',
-            folder: 'belum dipilih',
+            loadFolder: options.loadFolder,
             onStart: (scope: BatchScope) =>
               options.onStart({ key: keyOf(list.table), table: list.table, scope }),
             onOpenSettings: options.onOpenSettings,

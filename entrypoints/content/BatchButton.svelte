@@ -5,18 +5,30 @@
   interface Props {
     /** One-line summary of naming and folder shown in the popover. */
     naming: string;
-    folder: string;
-    /** Called by "Mulai"; ticket 20 starts the Batch from here. */
+    /** Current folder state ("belum dipilih", the folder name, …), read each time the popover opens. */
+    loadFolder: () => Promise<string>;
+    /** Called by "Mulai": starts the Batch. */
     onStart: (scope: BatchScope) => void;
     /** Opens the extension settings. */
     onOpenSettings: () => void;
   }
 
-  let { naming, folder, onStart, onOpenSettings }: Props = $props();
+  let { naming, loadFolder, onStart, onOpenSettings }: Props = $props();
 
   let open = $state(false);
+  let folder = $state('…');
   let scope = $state<BatchScope>('all');
   const name = `ctd-scope-${Math.random().toString(36).slice(2)}`;
+
+  function toggle() {
+    open = !open;
+    if (open) {
+      loadFolder().then(
+        (f) => (folder = f),
+        () => (folder = 'belum dipilih'),
+      );
+    }
+  }
 
   function start() {
     open = false;
@@ -25,7 +37,7 @@
 </script>
 
 <span class="wrap">
-  <button type="button" class="batch" aria-expanded={open} onclick={() => (open = !open)}>
+  <button type="button" class="batch" aria-expanded={open} onclick={toggle}>
     ⬇ Unduh semua PDF
   </button>
   {#if open}

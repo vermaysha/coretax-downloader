@@ -1,0 +1,172 @@
+<script lang="ts">
+  // The Batch card, bottom-right (spec §11, variant A): access states,
+  // progress, and the end report. Renders a BatchView; holds no Batch logic.
+  import type { Readable } from 'svelte/store';
+  import type { BatchView } from '@/utils/batchState';
+
+  interface Props {
+    view: Readable<BatchView>;
+    /** Page heading, shown in the card title. */
+    title: string;
+    onStop: () => void;
+    onClose: () => void;
+    onOpenFolderPage: () => void;
+  }
+
+  let { view, title, onStop, onClose, onOpenFolderPage }: Props = $props();
+
+  const scopeLabel = (scope: BatchView['scope']) => (scope === 'all' ? 'semua hasil filter' : 'halaman ini');
+  const percent = (v: BatchView) => (v.total ? Math.round((v.processed / v.total) * 100) : 0);
+  const where = (v: BatchView) => (v.subfolder ? `${v.folder}/${v.subfolder}` : v.folder);
+</script>
+
+<section
+  class="card"
+  class:done={$view.phase === 'finished'}
+  class:stopped={$view.phase === 'stopped'}
+  role="status"
+  aria-label="Batch unduh PDF"
+>
+  <header>
+    <b>Unduh PDF · {title}</b>
+    <span class="muted">{scopeLabel($view.scope)}</span>
+  </header>
+
+  {#if $view.phase === 'checking'}
+    <p class="muted">Memeriksa akses folder…</p>
+  {:else if $view.phase === 'access-needed'}
+    <p><b>{$view.accessTitle}</b></p>
+    <p class="muted">
+      Pilih atau izinkan folder penyimpanan di halaman folder. Batch dimulai setelah akses tersedia.
+    </p>
+    <div class="actions">
+      <button type="button" class="primary" onclick={onOpenFolderPage}>Buka halaman folder</button>
+      <button type="button" class="ghost" onclick={onStop}>Batal</button>
+    </div>
+  {:else if $view.phase === 'running'}
+    <div class="row">
+      <b>{$view.processed} dari {$view.total} baris</b>
+      <span class="muted">halaman {$view.page}</span>
+    </div>
+    <div class="bar"><div style:width="{percent($view)}%"></div></div>
+    {#if $view.current}<p class="muted">Sedang: {$view.current}</p>{/if}
+    <p class="counts">
+      <span class="ok">✓ {$view.counts.saved} tersimpan</span> ·
+      <span class="fail">✗ {$view.counts.failed} gagal</span> ·
+      <span class="muted">– {$view.counts.noDocument} tanpa dokumen · {$view.counts.duplicate} duplikat</span>
+    </p>
+    <p class="muted">Jangan ubah filter atau halaman selama Batch berjalan.</p>
+    <div class="actions"><button type="button" class="danger" onclick={onStop}>Hentikan</button></div>
+  {:else if $view.phase === 'finished' || $view.phase === 'stopped'}
+    {#if $view.phase === 'stopped'}
+      <p class="fail"><b>Batch dihentikan.</b> {$view.stopReason}</p>
+    {:else}
+      <p class="ok"><b>Batch selesai.</b></p>
+    {/if}
+    <p>
+      {$view.counts.saved} PDF tersimpan{#if $view.folder}{' di '}<b>{where($view)}</b>{/if}<br />
+      <span class="muted">
+        {$view.processed} dari {$view.total} baris diproses · {$view.counts.noDocument} tanpa dokumen ·
+        {$view.counts.duplicate} duplikat dilewati
+      </span>
+    </p>
+    {#if $view.failures.length}
+      <p class="fail"><b>{$view.failures.length} gagal:</b></p>
+      <ul>
+        {#each $view.failures as f (`${f.row}-${f.document}`)}
+          <li>Baris {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+        {/each}
+      </ul>
+    {/if}
+    <div class="actions"><button type="button" class="ghost" onclick={onClose}>Tutup</button></div>
+  {/if}
+</section>
+
+<style>
+  .card {
+    position: fixed;
+    right: 18px;
+    bottom: 80px;
+    width: 340px;
+    max-height: 70vh;
+    overflow: auto;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    padding: 14px;
+    z-index: 2147483000;
+    border-top: 4px solid #1f2a5a;
+    font: 13px/1.4 system-ui, sans-serif;
+    color: #1f2a5a;
+    text-align: left;
+  }
+  .card.done {
+    border-top-color: #2e7d5b;
+  }
+  .card.stopped {
+    border-top-color: #b3261e;
+  }
+  header,
+  .row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  p {
+    margin: 4px 0;
+  }
+  ul {
+    margin: 4px 0;
+    padding-left: 18px;
+    font-size: 12px;
+  }
+  .muted {
+    color: #6b7487;
+    font-size: 12px;
+  }
+  .ok {
+    color: #2e7d5b;
+  }
+  .fail {
+    color: #b3261e;
+  }
+  .counts {
+    font-size: 12px;
+  }
+  .bar {
+    height: 6px;
+    background: #eef1f6;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bar > div {
+    height: 100%;
+    background: #1f2a5a;
+  }
+  .actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  button {
+    border-radius: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .primary {
+    background: #1f2a5a;
+    border: 1px solid #1f2a5a;
+    color: #fff;
+  }
+  .ghost {
+    background: #fff;
+    border: 1px solid #cfd5e1;
+    color: #1f2a5a;
+  }
+  .danger {
+    background: #fff;
+    border: 1px solid #b3261e;
+    color: #b3261e;
+  }
+</style>
