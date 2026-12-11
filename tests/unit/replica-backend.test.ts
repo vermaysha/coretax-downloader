@@ -29,6 +29,28 @@ describe('Coretax replica backend', () => {
     expect(env.Payload.Data.map((r: { Id: string }) => r.Id)).toEqual(['BP-021', 'BP-022', 'BP-023']);
   });
 
+  it('filters by a "contains" filter on a column and reports the filtered total', async () => {
+    const replica = createReplica({ efaktur: { rowCount: 8 } });
+    const res = await replica.handle(
+      post(EFAKTUR_LIST, { First: 0, Rows: 50, Filters: [{ PropertyName: 'Nama Pembeli', Value: 'cv fiktif', MatchMode: 'contains' }] }),
+    );
+    const env = JSON.parse(res.body);
+    // Names cycle through 4 fictional names: rows 2 and 6 are "CV Fiktif Jaya".
+    expect(env.Payload.TotalRecords).toBe(2);
+    expect(env.Payload.Data.map((r: { Id: string }) => r.Id)).toEqual(['FK-002', 'FK-006']);
+  });
+
+  it('sorts by a column, descending with SortOrder -1', async () => {
+    const replica = createReplica({ ebupot: { rowCount: 3 } });
+    const res = await replica.handle(post(EBUPOT_LIST, { First: 0, Rows: 10, SortField: 'Penghasilan Bruto', SortOrder: -1, Filters: [] }));
+    expect(JSON.parse(res.body).Payload.Data.map((r: { Id: string }) => r.Id)).toEqual(['BP-003', 'BP-002', 'BP-001']);
+  });
+
+  it('tells the page its page size', () => {
+    expect(createReplica({ efaktur: { pageSize: 2 } }).pageSize('efaktur')).toBe(2);
+    expect(createReplica().pageSize('efaktur')).toBe(50);
+  });
+
   it('answers a row download with a Document envelope holding a base64 PDF', async () => {
     const replica = createReplica({ efaktur: { rowCount: 2 } });
 

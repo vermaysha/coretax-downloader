@@ -25,8 +25,9 @@ export interface ClientList extends ListSite {
 
 export const APP_PATH = '/__replica__/app.js';
 
-export function renderPage(page: ReplicaPage): string {
-  const lists: ClientList[] = page.lists.map((kind) => ({ kind, ...LISTS[kind] }));
+/** `pageSize` overrides a list's rows per page (see `ListOptions.pageSize`). */
+export function renderPage(page: ReplicaPage, pageSize: (kind: ListKind) => number = (kind) => LISTS[kind].pageSize): string {
+  const lists: ClientList[] = page.lists.map((kind) => ({ kind, ...LISTS[kind], pageSize: pageSize(kind) }));
   const config = JSON.stringify({ title: page.title, lists }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="id">

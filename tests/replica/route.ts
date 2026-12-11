@@ -24,7 +24,7 @@ export async function routeReplica(context: BrowserContext, replica: Replica, op
     const url = new URL(request.url());
 
     if (request.method() === 'GET' && pages[url.pathname]) {
-      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: renderPage(pages[url.pathname]!) });
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: renderPage(pages[url.pathname]!, replica.pageSize) });
     }
     if (request.method() === 'GET' && url.pathname === APP_PATH) {
       return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: APP_JS });
