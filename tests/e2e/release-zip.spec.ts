@@ -1,6 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // `npm run zip` makes the file the release workflow attaches (spec §14): it must
@@ -25,4 +26,24 @@ test('release zip holds the store build with manifest.json at its root', () => {
   expect(manifest.version).toBe(pkg.version);
   expect(manifest.permissions).toEqual(['storage']);
   expect(read('catcher.js')).not.toContain('ctdCatcher');
+});
+
+test('extracted release zip loads unpacked and its popup opens', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'ctd-zip-'));
+  const extensionDir = path.join(root, 'extension');
+  execFileSync('unzip', ['-q', zip, '-d', extensionDir]);
+  const context = await chromium.launchPersistentContext(path.join(root, 'profile'), {
+    channel: 'chromium',
+    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
+  });
+  try {
+    const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const id = new URL(sw.url()).host;
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    await expect(popup.getByText('tidak berafiliasi dengan')).toBeVisible();
+  } finally {
+    await context.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
