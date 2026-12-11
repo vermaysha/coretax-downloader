@@ -7,3 +7,4 @@ playwright-report/
 .implement-notes/
 .DS_Store
 *.log
+.claude/worktrees/
