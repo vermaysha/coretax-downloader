@@ -1,5 +1,5 @@
 // Browser side of the Coretax replica. Plain JS, served as-is to the routed page.
-// Imitates the markup and behaviour observed on the live portal (issue 01):
+// Imitates the markup and behaviour observed on the live portal:
 // PrimeNG-like tables, XHR list and download requests in the shared envelope,
 // a false empty first load, a loading overlay on later loads, a list reload
 // after each download (e-Faktur), and the save through a synthetic click on a

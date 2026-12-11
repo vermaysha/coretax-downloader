@@ -1,5 +1,5 @@
 // Settings (spec §9). storage.sync: per-list naming, subfolder format, fallback
-// parent folder. storage.local: Batch records (ticket 25), under
+// parent folder. storage.local: Batch records, under
 // `BATCH_RECORD_PREFIX`. The picked folder handle is in IndexedDB
 // (`folderStore.ts`) and is never touched here.
 // Every stored value carries `v`; `readVersioned` is the migration hook.
@@ -27,7 +27,7 @@ const NAMING_PREFIX = 'naming:';
 const SUBFOLDER_KEY = 'subfolderFormat';
 /** storage.sync key of the Downloads fallback's parent folder (read by the Downloads writer). */
 export const FALLBACK_PARENT_KEY = 'downloadsParent';
-/** storage.local keys of Batch records start with this (ticket 25 writes them). */
+/** storage.local keys of Batch records start with this. */
 export const BATCH_RECORD_PREFIX = 'batch:';
 
 type Versioned<T> = T & { v: number };

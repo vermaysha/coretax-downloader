@@ -1,5 +1,5 @@
 // The two Coretax Document Lists the replica imitates, with the paths and
-// behaviours observed on the live portal (issue 01). Data is fictional.
+// behaviours observed on the live portal. Data is fictional.
 
 export type ListKind = 'ebupot' | 'efaktur';
 

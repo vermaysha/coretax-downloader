@@ -1,4 +1,4 @@
-// Ticket 20 / spec §4, §7, §8, §11: a current-page Batch writes one PDF per
+// Spec §4, §7, §8, §11: a current-page Batch writes one PDF per
 // Document, named by FileName, into one subfolder of the picked folder (an OPFS
 // directory here), with nothing in the browser's download list. The page's own
 // save is held back during the Batch only.

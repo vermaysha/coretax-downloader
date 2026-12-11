@@ -1,4 +1,4 @@
-// Ticket 23 / spec §7 fallback: where the browser has no folder picker, a
+// Spec §7 fallback: where the browser has no folder picker, a
 // current-page Batch saves through chrome.downloads into
 // Downloads/Coretax/<Batch subfolder>/, after a one-time "Ask where to save"
 // warning in the card. The e2e build has the downloads/offscreen permissions

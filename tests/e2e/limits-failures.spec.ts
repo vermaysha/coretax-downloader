@@ -1,4 +1,4 @@
-// Ticket 22 / spec §4 point 4, §6, §11: failed Documents land in the failure
+// Spec §4 point 4, §6, §11: failed Documents land in the failure
 // list and the Batch goes on; five in a row pause it; HTTP 401 stops it with the
 // session message; a response that is not the envelope stops it loudly, and the
 // copied info holds field names but no values. "Coba lagi yang gagal" fetches
