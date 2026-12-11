@@ -12,7 +12,9 @@
     "build:e2e": "wxt build --mode e2e",
     "test": "vitest run",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
-    "e2e": "npm run build && npm run build:e2e && playwright test"
+    "e2e": "npm run zip && npm run build:e2e && playwright test",
+    "zip": "wxt zip",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "svelte": "^5.60.2"
