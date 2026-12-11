@@ -75,16 +75,16 @@ describe('subfolder format and fallback parent folder', () => {
 });
 
 describe('resetSettings', () => {
-  it('clears settings and Batch records', async () => {
+  it('clears settings and Batch records, and keeps other local flags', async () => {
     await saveListNaming(KEY, { mode: 'kolom', columns: ['A'], separator: '_' });
     await saveSubfolderFormat('{jam}');
     await saveFallbackParent('Lain');
-    await browser.storage.local.set({ [`batch:${KEY}`]: { v: 1 } });
+    await browser.storage.local.set({ [`batch:${KEY}`]: { v: 1 }, fallbackWarningConfirmed: true });
 
     await resetSettings();
 
     expect(await browser.storage.sync.get(null)).toEqual({});
-    expect(await browser.storage.local.get(null)).toEqual({});
+    expect(await browser.storage.local.get(null)).toEqual({ fallbackWarningConfirmed: true });
     expect(await loadListNaming(KEY)).toEqual(DEFAULT_LIST_NAMING);
   });
 });

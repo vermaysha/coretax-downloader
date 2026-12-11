@@ -1,6 +1,7 @@
 // Settings (spec §9). storage.sync: per-list naming, subfolder format, fallback
-// parent folder. storage.local: Batch records (ticket 25). The picked folder
-// handle is in IndexedDB (`folderStore.ts`) and is never touched here.
+// parent folder. storage.local: Batch records (ticket 25), under
+// `BATCH_RECORD_PREFIX`. The picked folder handle is in IndexedDB
+// (`folderStore.ts`) and is never touched here.
 // Every stored value carries `v`; `readVersioned` is the migration hook.
 
 import { cleanFolderName, columnNaming, DEFAULT_SUBFOLDER_FORMAT, originalName, type NamingFn } from './naming';
@@ -24,7 +25,10 @@ export const SEPARATORS = ['_', '-', ' ', '.'] as const;
 const VERSION = 1;
 const NAMING_PREFIX = 'naming:';
 const SUBFOLDER_KEY = 'subfolderFormat';
-const FALLBACK_PARENT_KEY = 'fallbackParent';
+/** storage.sync key of the Downloads fallback's parent folder (read by the Downloads writer). */
+export const FALLBACK_PARENT_KEY = 'downloadsParent';
+/** storage.local keys of Batch records start with this (ticket 25 writes them). */
+export const BATCH_RECORD_PREFIX = 'batch:';
 
 type Versioned<T> = T & { v: number };
 
@@ -88,9 +92,14 @@ export async function saveFallbackParent(name: string): Promise<void> {
   await setSync(FALLBACK_PARENT_KEY, { name });
 }
 
-/** "Kembalikan semua setelan ke bawaan": clears settings and Batch records; the picked folder stays. */
+/**
+ * "Kembalikan semua setelan ke bawaan": clears settings (all of storage.sync)
+ * and Batch records. The picked folder and other local flags stay.
+ */
 export async function resetSettings(): Promise<void> {
-  await Promise.all([browser.storage.sync.clear(), browser.storage.local.clear()]);
+  const local = await browser.storage.local.get(null);
+  const records = Object.keys(local).filter((key) => key.startsWith(BATCH_RECORD_PREFIX));
+  await Promise.all([browser.storage.sync.clear(), records.length ? browser.storage.local.remove(records) : undefined]);
 }
 
 /** The naming function a Batch uses for this list's settings. */
