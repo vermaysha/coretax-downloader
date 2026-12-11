@@ -1,0 +1,13 @@
+{
+  "name": "ctd-prototype-save-chain",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE, throwaway: tests catching a Coretax PDF response and saving it from the extension.",
+  "scripts": {
+    "build": "wxt build",
+    "postinstall": "wxt prepare"
+  },
+  "devDependencies": {
+    "wxt": "^0.21.5"
+  }
+}

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Answers the ticket "What the injected UI looks like".
+  Three variants of the extension's in-page UI, mounted on a replica of Coretax's
+  e-Faktur "Pajak Keluaran" page, switchable via ?variant=A|B|C and the bottom bar.
+  All data is fictional. The Batch is simulated with a timer; nothing is downloaded.
+  Open by double-clicking this file.
+-->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · UI extension Coretax PDF</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d2433; background: #f3f5f9; padding-bottom: 90px; }
+  button { font: inherit; cursor: pointer; }
+  /* ---------- Coretax replica ---------- */
+  .ct-header { background: #fff; border-bottom: 1px solid #e3e7ef; }
+  .ct-top { display: flex; align-items: center; gap: 16px; padding: 10px 24px; }
+  .ct-logo { font-weight: 800; letter-spacing: .5px; color: #1f2a5a; }
+  .ct-logo span { color: #e8a317; }
+  .ct-search { flex: 1; max-width: 420px; background: #f1f3f7; border-radius: 8px; padding: 7px 12px; color: #8a93a6; }
+  .ct-user { margin-left: auto; border: 1px solid #e3e7ef; border-radius: 10px; padding: 4px 10px; font-size: 11px; }
+  .ct-nav { display: flex; gap: 26px; padding: 8px 24px; font-weight: 500; }
+  .ct-nav .on { background: #fdf1cf; border-bottom: 2px solid #e8a317; padding: 2px 10px; border-radius: 6px; }
+  .ct-body { display: flex; gap: 16px; padding: 16px 24px; }
+  .ct-side { width: 170px; background: #fff; border-radius: 10px; padding: 12px; flex-shrink: 0; }
+  .ct-side .wp { background: #1f2a5a; color: #fff; border-radius: 6px; padding: 10px; font-weight: 700; margin-bottom: 10px; font-size: 12px; }
+  .ct-side div.item { padding: 6px 4px; color: #4a5368; }
+  .ct-side div.item.on { background: #e9f3f1; font-weight: 600; color: #1d2433; }
+  .ct-main { flex: 1; min-width: 0; background: #fff; border-radius: 10px; padding: 16px; position: relative; }
+  .ct-main h2 { margin: 0 0 12px; font-size: 18px; }
+  .ct-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .ct-actions span { background: #1f2a5a; color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 12px; }
+  .ct-actions span.red { background: #d9534f; }
+  .ct-tools { display: flex; align-items: center; gap: 6px; margin: 10px 0 8px; }
+  .ct-ico { width: 26px; height: 26px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; }
+  .ct-ico.ref { background: #fff; border: 1px solid #cfd5e1; color: #333; } .ct-ico.grey { background: #6c757d; } .ct-ico.green { background: #5b8a5a; } .ct-ico.red { background: #c0504d; }
+  .tbl-wrap { overflow-x: auto; border: 1px solid #e3e7ef; border-radius: 6px; position: relative; }
+  table { border-collapse: collapse; width: 100%; min-width: 1000px; }
+  th { background: #f6c445; text-align: left; padding: 8px; font-size: 12px; white-space: nowrap; }
+  td { padding: 6px 8px; border-top: 1px solid #eef1f6; white-space: nowrap; }
+  tr:nth-child(even) td { background: #fafbfd; }
+  .rb { width: 24px; height: 24px; border-radius: 4px; border: none; display: inline-flex; align-items: center; justify-content: center; margin-right: 3px; font-size: 11px; cursor: default; }
+  .rb.edit { background: #e7eef9; } .rb.cancel { background: #fdf0d5; } .rb.pdf { background: #c0504d; color: #fff; }
+  .ct-pag { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 12px; color: #6b7487; }
+  .ct-pag .cur { background: #1f2a5a; color: #fff; border-radius: 6px; padding: 4px 10px; }
+  .ct-dash { padding: 40px; text-align: center; color: #8a93a6; border: 2px dashed #e3e7ef; border-radius: 8px; }
+  /* ---------- extension UI (shared bits) ---------- */
+  .x { font-family: system-ui, sans-serif; }
+  .x-btn { border: 1px solid #1f2a5a; background: #1f2a5a; color: #fff; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
+  .x-btn.ghost { background: #fff; color: #1f2a5a; }
+  .x-btn.danger { background: #fff; color: #b3261e; border-color: #b3261e; }
+  .x-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .x-bar { height: 8px; background: #e6e9f0; border-radius: 4px; overflow: hidden; }
+  .x-bar > div { height: 100%; background: #2e7d5b; transition: width .25s; }
+  .x-muted { color: #6b7487; font-size: 12px; }
+  .x-fail { color: #b3261e; } .x-ok { color: #2e7d5b; } .x-warn { color: #a15c00; }
+  .x-list { margin: 6px 0 0; padding: 0; list-style: none; max-height: 140px; overflow: auto; font-size: 12px; }
+  .x-list li { padding: 3px 0; border-top: 1px solid #f0f2f6; }
+  .x-field { display: block; margin: 8px 0; }
+  .x-field > span { display: block; font-size: 11px; font-weight: 600; color: #4a5368; margin-bottom: 3px; text-transform: uppercase; letter-spacing: .3px; }
+  .x-field input[type=text], .x-field select { width: 100%; padding: 5px 7px; border: 1px solid #cfd5e1; border-radius: 5px; font: inherit; }
+  .x-seg { display: inline-flex; border: 1px solid #1f2a5a; border-radius: 6px; overflow: hidden; }
+  .x-seg button { border: none; background: #fff; padding: 5px 10px; color: #1f2a5a; }
+  .x-seg button.on { background: #1f2a5a; color: #fff; }
+  .x-cols { border: 1px solid #e3e7ef; border-radius: 6px; max-height: 150px; overflow: auto; }
+  .x-cols div { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: 12px; }
+  .x-cols div button { border: none; background: none; padding: 0 3px; color: #4a5368; }
+  .x-preview { background: #f6f8fb; border-radius: 5px; padding: 6px; font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; }
+  .x-badge { display: inline-block; min-width: 18px; padding: 1px 5px; border-radius: 9px; font-size: 11px; font-weight: 700; text-align: center; margin-left: 4px; }
+  .x-badge.ok { background: #d8f0e4; color: #2e7d5b; } .x-badge.fail { background: #fbe0de; color: #b3261e; } .x-badge.nodoc { background: #eceff4; color: #6b7487; } .x-badge.cur { background: #fff1c2; color: #8a6200; }
+  /* one-time warning modal */
+  .x-modal-bg { position: fixed; inset: 0; background: rgba(20,25,40,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .x-modal { background: #fff; border-radius: 10px; width: 440px; padding: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .x-modal h3 { margin: 0 0 8px; }
+  /* popup mock */
+  .x-popup { position: fixed; top: 12px; right: 12px; width: 330px; background: #fff; border: 1px solid #cfd5e1; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.2); z-index: 40; padding: 12px; }
+  .x-popup .ttl { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px; }
+  .x-popup .chrome { font-size: 10px; color: #8a93a6; margin-bottom: 6px; }
+  /* ---------- variant A ---------- */
+  .a-wrap { position: relative; margin-left: 10px; }
+  .a-btn { background: #fff; border: 1.5px solid #c0504d; color: #c0504d; border-radius: 6px; padding: 4px 10px; font-weight: 700; }
+  .a-btn.run { border-color: #1f2a5a; color: #1f2a5a; }
+  .a-pop { position: absolute; top: 34px; left: 0; width: 300px; background: #fff; border: 1px solid #cfd5e1; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 12px; z-index: 20; }
+  .a-card { position: fixed; right: 18px; bottom: 80px; width: 340px; background: #fff; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.22); padding: 14px; z-index: 30; border-top: 4px solid #1f2a5a; }
+  .a-card.done { border-top-color: #2e7d5b; } .a-card.stopped { border-top-color: #b3261e; }
+  /* ---------- variant B ---------- */
+  .b-strip { border: 1px solid #c9d3ea; background: #f3f6fd; border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; }
+  .b-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .b-lock { position: absolute; inset: 0; background: rgba(255,255,255,.55); display: flex; align-items: flex-start; justify-content: center; padding-top: 50px; font-weight: 700; color: #1f2a5a; z-index: 5; pointer-events: all; }
+  .b-lock span { background: #fff; border: 1px solid #c9d3ea; padding: 6px 12px; border-radius: 6px; }
+  .b-naming { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: #fff; border-radius: 6px; padding: 10px; }
+  /* ---------- variant C ---------- */
+  .c-tab { position: fixed; right: 0; top: 40%; background: #1f2a5a; color: #fff; writing-mode: vertical-rl; padding: 12px 6px; border-radius: 8px 0 0 8px; font-weight: 700; z-index: 25; border: none; }
+  .c-tab .x-badge { writing-mode: horizontal-tb; margin: 6px 0 0; }
+  .c-drawer { position: fixed; top: 0; right: 0; bottom: 70px; width: 380px; background: #fff; box-shadow: -8px 0 30px rgba(0,0,0,.18); z-index: 35; display: flex; flex-direction: column; }
+  .c-head { padding: 14px; border-bottom: 1px solid #e3e7ef; display: flex; justify-content: space-between; align-items: center; }
+  .c-body { padding: 14px; overflow: auto; flex: 1; }
+  .c-step { border: 1px solid #e3e7ef; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .c-step h4 { margin: 0 0 6px; font-size: 13px; }
+  .c-step h4 b { display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: #1f2a5a; color: #fff; text-align: center; font-size: 11px; line-height: 20px; margin-right: 6px; }
+  .c-foot { padding: 12px 14px; border-top: 1px solid #e3e7ef; display: flex; gap: 8px; }
+  .c-log { font-family: ui-monospace, monospace; font-size: 11px; background: #f6f8fb; border-radius: 6px; padding: 6px; max-height: 260px; overflow: auto; }
+  /* ---------- prototype switcher (not part of the design) ---------- */
+  .proto-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: #111; color: #fff; border-radius: 999px; padding: 6px 10px; display: flex; align-items: center; gap: 8px; z-index: 100; box-shadow: 0 6px 20px rgba(0,0,0,.4); font-size: 12px; white-space: nowrap; }
+  .proto-bar button { background: #333; color: #fff; border: none; border-radius: 999px; padding: 4px 9px; }
+  .proto-bar button.on { background: #f6c445; color: #111; }
+  .proto-bar .lbl { min-width: 230px; text-align: center; font-weight: 700; }
+  .proto-state { position: fixed; left: 12px; bottom: 60px; background: rgba(17,17,17,.88); color: #b9f5c9; font: 10px/1.35 ui-monospace, monospace; padding: 6px 8px; border-radius: 6px; z-index: 99; max-width: 300px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+
+<div class="ct-header">
+  <div class="ct-top"><div class="ct-logo">djp · CORE<span>TAX</span></div><div class="ct-search">Cari layanan…</div>
+    <div class="ct-user">0999000000000000 · PT CONTOH DATA FIKTIF <b style="background:#fdf1cf;padding:0 4px;border-radius:4px">IMPERSONATE</b></div></div>
+  <div class="ct-nav"><span>Portal Saya</span><span class="on">e-Faktur</span><span>eBUPOT</span><span>SPT</span><span>Pembayaran</span><span>Buku Besar</span><span>Layanan WP</span></div>
+</div>
+
+<div class="ct-body">
+  <div class="ct-side"><div class="wp">0999000000000000<br>PT CONTOH DATA FIKTIF</div>
+    <div class="item">Dashboard</div><div class="item on">Pajak Keluaran</div><div class="item">Pajak Masukan</div><div class="item">Retur Pajak Keluaran</div><div class="item">Retur Pajak Masukan</div></div>
+  <div class="ct-main" id="main"></div>
+</div>
+
+<div id="ext-floating"></div>
+<div id="ext-popup"></div>
+<div id="ext-modal"></div>
+<div class="proto-state" id="proto-state"></div>
+<div class="proto-bar" id="proto-bar"></div>
+
+<script>
+// ===================== fake Coretax data =====================
+const COLS = ['NPWP Pembeli / Identitas lainnya','Nama Pembeli','Kode Transaksi','Nomor Faktur Pajak','Tanggal Faktur Pajak','Masa Pajak','Tahun','Status Faktur'];
+const NAMES = ['PT CONTOH MAKMUR','CV FIKTIF JAYA','PT DUMMY SENTOSA','PT SAMPEL ABADI','UD UJI COBA','PT PERCOBAAN RAYA','CV CONTOH MANDIRI','PT TIRUAN NUSANTARA'];
+const TOTAL = 37, PAGE = 10;
+const ROWS = Array.from({ length: TOTAL }, (_, i) => ({
+  'NPWP Pembeli / Identitas lainnya': '09990000000' + String(10000 + i * 37).padStart(5, '0'),
+  'Nama Pembeli': NAMES[i % NAMES.length],
+  'Kode Transaksi': ['01', '04', '07'][i % 3],
+  'Nomor Faktur Pajak': '04002600' + String(1000000 + i * 913),
+  'Tanggal Faktur Pajak': `2026-12-${String(1 + (i % 28)).padStart(2, '0')}`,
+  'Masa Pajak': 'Desember', 'Tahun': '2026', 'Status Faktur': i % 9 === 4 ? 'APPROVED' : 'CREATED',
+  server: `F_26-ABC${String(100 + i)}-x-Out_Invoice_Document_id-ID_04002600${String(1000000 + i * 913)}A1B2C.pdf`,
+}));
+const FAIL = { 7: 'Server menjawab IsSuccessful=false: "Dokumen belum ditandatangani"', 23: 'Tidak ada balasan 30 detik setelah klik' };
+const NODOC = new Set([15]);   // row whose PDF button is missing/disabled
+const DUP = new Set([31]);     // row whose server FileName repeats an earlier one
+
+// ===================== state =====================
+const VARIANTS = { A: 'Tombol toolbar + kartu melayang', B: 'Strip di atas tabel', C: 'Laci samping' };
+const KEYS = Object.keys(VARIANTS);
+let variant = new URLSearchParams(location.search).get('variant');
+if (!KEYS.includes(variant)) variant = 'A';
+const S = {
+  phase: 'idle',            // idle | running | done | stopped
+  scope: 'all',             // all | page
+  idx: 0, status: {},       // row index -> ok | fail | nodoc | dup
+  stopReason: '', warned: false, showWarn: false,
+  noList: false, popup: false, open: false, namingOpen: false,
+  naming: { mode: 'original', cols: ['Nomor Faktur Pajak', 'Nama Pembeli'], sep: '_', parent: 'Coretax', sub: '{judul} {tanggal} {jam}' },
+};
+let timer = null;
+
+// ===================== helpers =====================
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clean = (n) => n.replace(/[\/\\:*?"<>|%\x00-\x1f]/g, '_').replace(/^[\s.]+|[\s.]+$/g, '');
+function fileName(i) {
+  if (S.naming.mode === 'original') return clean(ROWS[i].server);
+  const parts = S.naming.cols.map((c) => ROWS[i][c]).filter(Boolean);
+  if (!parts.length) return clean(ROWS[i].server) + '  (pakai nama original)';
+  let n = clean(parts.join(S.naming.sep));
+  return n.slice(0, 146) + '.pdf';
+}
+const subfolder = () => S.naming.sub.replace('{judul}', 'Pajak Keluaran').replace('{tanggal}', '2026-12-11').replace('{jam}', '14.30');
+const folder = () => `Downloads/${S.naming.parent}/${subfolder()}/`;
+const scopeTotal = () => (S.scope === 'all' ? TOTAL : PAGE);
+const counts = () => { const v = Object.values(S.status); return { ok: v.filter((x) => x === 'ok').length, fail: v.filter((x) => x === 'fail').length, nodoc: v.filter((x) => x === 'nodoc').length, dup: v.filter((x) => x === 'dup').length }; };
+const curPage = () => (S.phase === 'idle' ? 0 : Math.min(Math.floor(Math.max(S.idx - (S.phase === 'running' ? 0 : 1), 0) / PAGE), Math.ceil(TOTAL / PAGE) - 1));
+
+// ===================== batch simulation =====================
+function requestStart() { if (!S.warned) { S.showWarn = true; render(); return; } begin(); }
+function begin() {
+  S.showWarn = false; S.warned = true; S.phase = 'running'; S.idx = 0; S.status = {}; S.stopReason = ''; S.open = variant === 'C' ? true : S.open;
+  clearInterval(timer); timer = setInterval(tick, 260); render();
+}
+function tick() {
+  if (S.phase !== 'running') return;
+  const i = S.idx;
+  S.status[i] = NODOC.has(i) ? 'nodoc' : FAIL[i] ? 'fail' : DUP.has(i) ? 'dup' : 'ok';
+  S.idx++;
+  if (S.idx >= scopeTotal()) { S.phase = 'done'; clearInterval(timer); }
+  render();
+}
+function stop(reason) { if (S.phase !== 'running') return; S.phase = 'stopped'; S.stopReason = reason; clearInterval(timer); render(); }
+function retry() { for (const k in S.status) if (S.status[k] === 'fail') S.status[k] = 'ok'; render(); }
+function reset() { clearInterval(timer); Object.assign(S, { phase: 'idle', idx: 0, status: {}, stopReason: '' }); render(); }
+
+// ===================== shared fragments =====================
+function scopeHtml() {
+  return `<div class="x-seg"><button data-act="scope-all" class="${S.scope === 'all' ? 'on' : ''}">Semua hasil filter</button><button data-act="scope-page" class="${S.scope === 'page' ? 'on' : ''}">Halaman ini saja</button></div>`;
+}
+function namingHtml() {
+  const n = S.naming;
+  const cols = n.mode === 'columns' ? `
+    <div class="x-field"><span>Kolom (centang, atur urutan)</span><div class="x-cols">
+      ${[...n.cols, ...COLS.filter((c) => !n.cols.includes(c))].map((c) => { const on = n.cols.includes(c); const k = n.cols.indexOf(c);
+        return `<div><input type="checkbox" data-col="${esc(c)}" ${on ? 'checked' : ''}><span style="flex:1">${esc(c)}</span>${on ? `<button data-up="${k}" title="Naik">▲</button><button data-down="${k}" title="Turun">▼</button>` : ''}</div>`; }).join('')}
+    </div></div>
+    <label class="x-field"><span>Pemisah</span><select data-sep>${['_', '-', ' ', '.'].map((s) => `<option value="${s}" ${n.sep === s ? 'selected' : ''}>${s === ' ' ? 'spasi' : s}</option>`).join('')}</select></label>` : '';
+  return `
+    <div class="x-field"><span>Nama file</span><div class="x-seg"><button data-act="mode-original" class="${n.mode === 'original' ? 'on' : ''}">Original (dari Coretax)</button><button data-act="mode-columns" class="${n.mode === 'columns' ? 'on' : ''}">Berdasarkan kolom</button></div></div>
+    ${cols}
+    <div class="x-field"><span>Pratinjau (baris pertama)</span><div class="x-preview">${esc(fileName(0))}</div></div>`;
+}
+function folderHtml() {
+  return `<label class="x-field"><span>Folder induk di Downloads</span><input type="text" data-parent value="${esc(S.naming.parent)}"></label>
+    <label class="x-field"><span>Subfolder per Batch</span><input type="text" data-sub value="${esc(S.naming.sub)}"></label>
+    <div class="x-muted">Disimpan ke <b>${esc(folder())}</b>. Lokasi di luar Downloads: ubah folder unduhan Chrome.</div>`;
+}
+function progressHtml() {
+  const t = scopeTotal(), c = counts();
+  return `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><b>${S.idx} dari ${t} baris</b><span class="x-muted">halaman ${curPage() + 1} dari ${S.scope === 'all' ? Math.ceil(TOTAL / PAGE) : 1}</span></div>
+    <div class="x-bar"><div style="width:${(S.idx / t) * 100}%"></div></div>
+    <div class="x-muted" style="margin-top:4px">Sedang: ${esc(fileName(Math.max(S.idx - 1, 0)))}</div>
+    <div style="margin-top:4px;font-size:12px"><span class="x-ok">✓ ${c.ok} tersimpan</span> · <span class="x-fail">✗ ${c.fail} gagal</span> · <span class="x-muted">– ${c.nodoc} tanpa dokumen · ${c.dup} duplikat</span></div>`;
+}
+function reportHtml() {
+  const c = counts(), t = scopeTotal(), processed = S.idx;
+  const fails = Object.entries(S.status).filter(([, v]) => v === 'fail');
+  const head = S.phase === 'stopped'
+    ? `<div class="x-fail"><b>Batch dihentikan.</b> ${esc(S.stopReason)}</div>`
+    : `<div class="x-ok"><b>Batch selesai.</b></div>`;
+  const mismatch = S.phase === 'done' && S.scope === 'all' && processed !== TOTAL ? `<div class="x-warn">Coretax melaporkan ${TOTAL} baris, ${processed} diproses.</div>` : '';
+  return `${head}
+    <div style="margin:6px 0">${c.ok} PDF tersimpan di <b>${esc(folder())}</b><br><span class="x-muted">${processed} dari ${t} baris diproses · ${c.nodoc} tanpa dokumen · ${c.dup} duplikat dilewati</span></div>
+    ${mismatch}
+    ${fails.length ? `<div class="x-fail" style="margin-top:6px"><b>${fails.length} gagal:</b></div><ul class="x-list">${fails.map(([i]) => `<li>Baris ${+i + 1} · ${esc(ROWS[i]['Nomor Faktur Pajak'])}<br><span class="x-muted">${esc(FAIL[i])}</span></li>`).join('')}</ul>` : ''}
+    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${fails.length ? '<button class="x-btn" data-act="retry">Coba lagi yang gagal</button>' : ''}<button class="x-btn ghost" data-act="openfolder">Buka folder</button><button class="x-btn ghost" data-act="reset">Tutup</button></div>`;
+}
+function rowBadge(i) {
+  const s = S.status[i];
+  if (S.phase === 'running' && i === S.idx) return '<span class="x-badge cur">…</span>';
+  if (!s) return '';
+  return { ok: '<span class="x-badge ok">✓</span>', fail: '<span class="x-badge fail">✗</span>', nodoc: '<span class="x-badge nodoc">–</span>', dup: '<span class="x-badge nodoc">2×</span>' }[s];
+}
+
+// ===================== host page =====================
+function renderHost() {
+  const main = $('#main');
+  if (S.noList) { main.innerHTML = `<h2>Dasbor e-Faktur</h2><div class="ct-dash">Grafik dasbor (halaman ini tidak punya Document List; extension tidak menampilkan apa pun di sini)</div>`; return; }
+  const p = curPage(), rows = ROWS.slice(p * PAGE, p * PAGE + PAGE);
+  main.innerHTML = `
+    <h2>Pajak Keluaran</h2>
+    <div class="ct-actions"><span>+ Buat Faktur</span><span>Impor Data ▾</span><span>Monitoring ▾</span><span>Bulk Process ▾</span><span>Upload Faktur</span><span class="red">Hapus Dokumen</span></div>
+    <div class="ct-tools" id="ct-tools"><span class="ct-ico ref">⟳</span><span class="ct-ico grey">▤</span><span class="ct-ico green">X</span><span class="ct-ico red">PDF</span><span class="ct-ico ref">⚲</span><span id="slot-toolbar"></span></div>
+    <div id="slot-strip"></div>
+    <div class="tbl-wrap" id="tbl-wrap">
+      <table><thead><tr><th></th><th></th>${COLS.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r, k) => { const i = p * PAGE + k; return `<tr><td><input type="checkbox"></td><td><button class="rb edit">✎</button><button class="rb cancel">◼</button>${NODOC.has(i) ? '<button class="rb pdf" disabled style="opacity:.35">PDF</button>' : '<button class="rb pdf">PDF</button>'}${variant === 'B' ? rowBadge(i) : ''}</td>${COLS.map((c) => `<td>${esc(r[c])}</td>`).join('')}</tr>`; }).join('')}</tbody></table>
+    </div>
+    <div class="ct-pag"><span>‹</span><span class="cur">${p + 1}</span><span>›</span><span style="border:1px solid #cfd5e1;padding:3px 8px;border-radius:5px">${PAGE} ▾</span></div>`;
+}
+
+// ===================== variant A: toolbar button + floating card; settings in popup =====================
+function renderA() {
+  const slot = $('#slot-toolbar');
+  const running = S.phase === 'running';
+  slot.innerHTML = `<span class="a-wrap x">
+      <button class="a-btn ${running ? 'run' : ''}" data-act="a-toggle" ${running ? 'disabled' : ''}>${running ? `⏳ ${S.idx}/${scopeTotal()}` : '⬇ Unduh semua PDF'}</button>
+      ${S.open && S.phase === 'idle' ? `<div class="a-pop">
+        <div class="x-field"><span>Cakupan</span>${scopeHtml()}</div>
+        <div class="x-muted" style="margin:8px 0">Nama: <b>${S.naming.mode === 'original' ? 'original' : 'berdasarkan kolom'}</b> · Folder: <b>${esc(folder())}</b><br><a href="#" data-act="popup">Ubah di pengaturan extension</a></div>
+        <button class="x-btn" data-act="start">Mulai</button> <button class="x-btn ghost" data-act="a-toggle">Batal</button></div>` : ''}
+    </span>`;
+  $('#ext-floating').innerHTML = S.phase === 'idle' ? '' : `<div class="a-card x ${S.phase}">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Unduh PDF · Pajak Keluaran</b><span class="x-muted">${S.scope === 'all' ? 'semua hasil filter' : 'halaman ini'}</span></div>
+      ${running ? progressHtml() + '<div class="x-muted" style="margin-top:6px">Jangan ubah filter atau halaman selama Batch berjalan.</div><div style="margin-top:8px"><button class="x-btn danger" data-act="stop">Hentikan</button></div>' : reportHtml()}
+    </div>`;
+}
+
+// ===================== variant B: strip above the table; settings inline; table locked; row badges =====================
+function renderB() {
+  const slot = $('#slot-strip');
+  const running = S.phase === 'running';
+  let inner;
+  if (S.phase === 'idle') inner = `<div class="b-row"><b>⬇ Unduh PDF</b><span class="x-muted">Document List terdeteksi · ${PAGE} baris di halaman ini</span>${scopeHtml()}
+      <button class="x-btn ghost" data-act="b-naming">${S.namingOpen ? 'Tutup pengaturan ▴' : `Nama &amp; folder: ${S.naming.mode === 'original' ? 'original' : 'kolom'} ▾`}</button>
+      <button class="x-btn" data-act="start" style="margin-left:auto">Mulai</button></div>
+      ${S.namingOpen ? `<div class="b-naming"><div>${namingHtml()}</div><div>${folderHtml()}</div></div>` : ''}`;
+  else if (running) inner = `<div class="b-row"><b>⬇ Batch berjalan</b><div style="flex:1;min-width:300px">${progressHtml()}</div><button class="x-btn danger" data-act="stop">Hentikan</button></div>`;
+  else inner = reportHtml();
+  slot.innerHTML = `<div class="b-strip x">${inner}</div>`;
+  if (running) $('#tbl-wrap').insertAdjacentHTML('beforeend', '<div class="b-lock"><span>🔒 Tabel dikunci selama Batch berjalan</span></div>');
+  $('#ext-floating').innerHTML = '';
+}
+
+// ===================== variant C: edge tab + drawer with steps and a log; settings in drawer =====================
+function renderC() {
+  const running = S.phase === 'running', c = counts();
+  const badge = running ? `<span class="x-badge cur">${S.idx}</span>` : S.phase !== 'idle' ? `<span class="x-badge ${c.fail ? 'fail' : 'ok'}">${c.fail ? c.fail + '✗' : '✓'}</span>` : '';
+  let body, foot;
+  if (S.phase === 'idle') {
+    body = `<div class="c-step"><h4><b>1</b>Cakupan</h4>${scopeHtml()}<div class="x-muted" style="margin-top:4px">${S.scope === 'all' ? 'Mulai dari halaman 1, lanjut sampai halaman terakhir.' : `${PAGE} baris di halaman yang tampil.`}</div></div>
+      <div class="c-step"><h4><b>2</b>Nama file</h4>${namingHtml()}</div>
+      <div class="c-step"><h4><b>3</b>Lokasi</h4>${folderHtml()}</div>`;
+    foot = `<button class="x-btn" data-act="start" style="flex:1">Mulai unduh</button>`;
+  } else {
+    const log = Object.entries(S.status).map(([i, v]) => `${{ ok: '✓', fail: '✗', nodoc: '–', dup: '2×' }[v]} ${String(+i + 1).padStart(2, '0')} ${v === 'nodoc' ? '(tanpa dokumen)' : v === 'fail' ? FAIL[i] : fileName(+i)}`).reverse().join('\n');
+    body = `${running ? progressHtml() : reportHtml()}<div class="x-field" style="margin-top:12px"><span>Log</span><div class="c-log" style="white-space:pre">${esc(log)}</div></div>`;
+    foot = running ? `<button class="x-btn danger" data-act="stop" style="flex:1">Hentikan</button>` : '';
+  }
+  $('#ext-floating').innerHTML = `<button class="c-tab x" data-act="c-toggle">PDF ${badge}</button>
+    ${S.open ? `<div class="c-drawer x"><div class="c-head"><b>Unduh PDF · Pajak Keluaran</b><button class="x-btn ghost" data-act="c-toggle">✕</button></div><div class="c-body">${body}</div>${foot ? `<div class="c-foot">${foot}</div>` : ''}</div>` : ''}`;
+}
+
+// ===================== popup mock & one-time warning (shared) =====================
+function renderPopup() {
+  if (!S.popup) { $('#ext-popup').innerHTML = ''; return; }
+  const status = S.noList
+    ? `<div class="x-muted"><b>Tidak ada Document List di halaman ini.</b><br>Buka halaman daftar yang barisnya punya tombol PDF. Kalau halaman ini jelas punya tombol PDF tetapi tetap tidak terdeteksi, Coretax mungkin berubah: <a href="#">laporkan di GitHub</a>.</div>`
+    : `<div><span class="x-ok">●</span> 1 Document List terdeteksi di halaman ini${S.phase === 'running' ? ' · Batch berjalan' : ''}</div>`;
+  const settings = variant === 'A'
+    ? `<hr style="border:none;border-top:1px solid #eef1f6"><div class="x-muted" style="margin-bottom:4px">Pengaturan untuk <b>Pajak Keluaran</b></div>${namingHtml()}${folderHtml()}`
+    : `<hr style="border:none;border-top:1px solid #eef1f6"><div class="x-muted">Pengaturan nama dan folder ada di halaman, ${variant === 'B' ? 'di strip di atas tabel' : 'di laci samping'}.</div>`;
+  $('#ext-popup').innerHTML = `<div class="x-popup x"><div class="chrome">(popup extension, dibuka dari ikon di toolbar Chrome)</div><div class="ttl"><span>Coretax PDF Downloader</span><button class="x-btn ghost" style="padding:0 6px" data-act="popup">✕</button></div>${status}${settings}</div>`;
+}
+function renderModal() {
+  $('#ext-modal').innerHTML = S.showWarn ? `<div class="x-modal-bg x"><div class="x-modal">
+    <h3>Satu langkah sebelum Batch pertama</h3>
+    <p>Matikan setelan Chrome <b>"Tanyakan lokasi penyimpanan setiap file sebelum mendownload"</b> (Setelan → Download).</p>
+    <p class="x-muted">Kalau menyala, Chrome akan membuka dialog simpan untuk <b>setiap</b> PDF, dan Batch ratusan file tidak bisa berjalan sendiri. Extension tidak bisa memeriksa setelan ini untuk Anda. Peringatan ini hanya muncul sekali.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="x-btn ghost" data-act="warn-cancel">Batal</button><button class="x-btn" data-act="warn-ok">Sudah dimatikan, mulai</button></div>
+  </div></div>` : '';
+}
+
+// ===================== switcher bar & state dump (prototype only) =====================
+function renderBar() {
+  const sim = [['idle', 'Awal'], ['run', 'Berjalan'], ['done', 'Selesai'], ['changed', 'Daftar berubah'], ['nolist', 'Tanpa Document List']];
+  $('#proto-bar').innerHTML = `<button data-act="prev">‹</button><span class="lbl">${variant} (${VARIANTS[variant]})</span><button data-act="next">›</button>
+    <span style="opacity:.5">|</span>${sim.map(([k, l]) => `<button data-sim="${k}">${l}</button>`).join('')}
+    <span style="opacity:.5">|</span><button data-act="popup" class="${S.popup ? 'on' : ''}">Popup</button><button data-act="rewarn">Reset peringatan</button>`;
+  $('#proto-state').textContent = JSON.stringify({ variant, phase: S.phase, scope: S.scope, idx: S.idx, counts: counts(), warnedOnce: S.warned, noList: S.noList, naming: S.naming, folder: folder() }, null, 1);
+}
+
+function render() {
+  renderHost();
+  if (!S.noList) ({ A: renderA, B: renderB, C: renderC })[variant]();
+  else $('#ext-floating').innerHTML = '';
+  renderPopup(); renderModal(); renderBar();
+}
+
+// ===================== events =====================
+function setVariant(v) { variant = v; const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null, '', u); S.open = false; S.namingOpen = false; render(); }
+function step(d) { setVariant(KEYS[(KEYS.indexOf(variant) + d + KEYS.length) % KEYS.length]); }
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act],[data-sim],[data-up],[data-down]'); if (!t) return;
+  e.preventDefault();
+  const a = t.dataset.act, n = S.naming;
+  if (t.dataset.up !== undefined) { const k = +t.dataset.up; if (k > 0) [n.cols[k - 1], n.cols[k]] = [n.cols[k], n.cols[k - 1]]; return render(); }
+  if (t.dataset.down !== undefined) { const k = +t.dataset.down; if (k < n.cols.length - 1) [n.cols[k + 1], n.cols[k]] = [n.cols[k], n.cols[k + 1]]; return render(); }
+  if (t.dataset.sim) {
+    const s = t.dataset.sim; reset(); S.noList = s === 'nolist';
+    if (s === 'run' || s === 'done' || s === 'changed') { S.warned = true; begin(); }
+    if (s === 'done') { clearInterval(timer); while (S.phase === 'running') tick(); }
+    if (s === 'changed') { clearInterval(timer); for (let i = 0; i < 14; i++) tick(); stop('Daftar berubah di tengah jalan (filter atau halaman diganti). File yang sudah tersimpan tetap ada.'); }
+    if (s === 'idle' || s === 'nolist') S.open = false;
+    return render();
+  }
+  const acts = {
+    prev: () => step(-1), next: () => step(1),
+    popup: () => { S.popup = !S.popup; render(); },
+    rewarn: () => { S.warned = false; render(); },
+    'scope-all': () => { S.scope = 'all'; render(); }, 'scope-page': () => { S.scope = 'page'; render(); },
+    'mode-original': () => { n.mode = 'original'; render(); }, 'mode-columns': () => { n.mode = 'columns'; render(); },
+    start: () => { S.open = variant === 'C'; requestStart(); },
+    'warn-ok': () => begin(), 'warn-cancel': () => { S.showWarn = false; render(); },
+    stop: () => stop('Dihentikan oleh Anda. File yang sudah tersimpan tetap ada.'),
+    retry, reset, openfolder: () => {},
+    'a-toggle': () => { S.open = !S.open; render(); },
+    'b-naming': () => { S.namingOpen = !S.namingOpen; render(); },
+    'c-toggle': () => { S.open = !S.open; render(); },
+  };
+  acts[a] && acts[a]();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target, n = S.naming;
+  if (t.dataset.col) { const c = t.dataset.col; n.cols = t.checked ? [...n.cols, c] : n.cols.filter((x) => x !== c); render(); }
+  else if (t.hasAttribute('data-sep')) { n.sep = t.value; render(); }
+  else if (t.hasAttribute('data-parent')) { n.parent = t.value.trim() || 'Coretax'; render(); }
+  else if (t.hasAttribute('data-sub')) { n.sub = t.value.trim() || '{judul} {tanggal} {jam}'; render(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1);
+});
+render();
+</script>
+</body>
+</html>
