@@ -1,0 +1,52 @@
+name: Release
+
+# A pushed tag vX.Y.Z (equal to package.json's version) runs every check, builds
+# the Load-unpacked zip and attaches it to a *draft* GitHub Release whose notes
+# are the manual release checklist (spec §13, §14). The maintainer fills in the
+# checklist on the live portal and publishes the draft by hand.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Tag matches package.json version
+        run: |
+          version="v$(npm pkg get version | tr -d '"')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version" >&2
+            exit 1
+          fi
+      - run: npm ci # postinstall runs `wxt prepare`
+      - run: npm run typecheck
+      - run: npm test
+      # channel 'chromium' (new headless) runs extensions; the headless shell does not.
+      - run: npx playwright install --with-deps chromium --no-shell
+      # Builds the zip with `wxt zip` (store build, unminified) and checks it.
+      - run: npm run e2e
+      - name: Draft a GitHub Release with the zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" .output/*-chrome.zip \
+            --draft --prerelease --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file docs/release-checklist.md
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
