@@ -1,7 +1,9 @@
 <!-- Folder page, opened as a tab to pick and grant the save folder (spec §7).
      Granting here (not in the popup) lets Chrome offer "Allow on every visit". -->
 <script lang="ts">
+  import { FALLBACK_PERMISSIONS } from '@/utils/downloadsPort';
   import { loadFolder, saveFolder } from '@/utils/folderStore';
+  import { detectSaveRoute, type SaveRoute } from '@/utils/saveRoute';
 
   interface PermissionedHandle {
     queryPermission(d: { mode: 'readwrite' }): Promise<PermissionState>;
@@ -15,6 +17,31 @@
   let busy = false;
 
   const picker = (window as unknown as { showDirectoryPicker?: Picker }).showDirectoryPicker;
+  // Fallback route (spec §7): no picker, so ask for the optional Downloads
+  // permissions here; the card cannot (content scripts have no permissions API).
+  let route = $state<SaveRoute | null>(null);
+  let downloadsAllowed = $state<boolean | null>(null);
+  const fallbackPermissions = { permissions: [...FALLBACK_PERMISSIONS.permissions] };
+
+  async function allowDownloads() {
+    if (busy) return;
+    busy = true;
+    message = '';
+    try {
+      // Called straight from the click, so Chrome sees the user gesture.
+      downloadsAllowed = await browser.permissions.request(fallbackPermissions);
+      if (!downloadsAllowed) message = 'Izin tidak diberikan. Batch tidak bisa menyimpan tanpa izin ini.';
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  void detectSaveRoute().then(async (r) => {
+    if (r === 'downloads') downloadsAllowed = await browser.permissions.contains(fallbackPermissions);
+    route = r;
+  });
 
   async function refresh() {
     folder = await loadFolder();
@@ -55,9 +82,17 @@
   <h1>Folder penyimpanan</h1>
   <p class="muted">PDF dari setiap Batch disimpan di subfolder baru di dalam folder ini.</p>
 
-  {#if !picker}
+  {#if route === 'downloads'}
     <p><b>Browser ini tidak mendukung pilih folder.</b></p>
-  {:else}
+    <p>PDF akan disimpan lewat Downloads, di folder <b>Downloads/Coretax</b>, satu subfolder per Batch.</p>
+    {#if downloadsAllowed}
+      <p class="ok">Izin Downloads sudah diberikan. Anda bisa menutup tab ini dan kembali ke Coretax.</p>
+    {:else if downloadsAllowed === false}
+      <div class="actions">
+        <button type="button" class="primary" onclick={allowDownloads}>Izinkan menyimpan lewat Downloads</button>
+      </div>
+    {/if}
+  {:else if route === 'folder'}
     <p>
       Folder: <b>{folder ? folder.name || '(tanpa nama)' : 'belum dipilih'}</b>
       {#if folder}
