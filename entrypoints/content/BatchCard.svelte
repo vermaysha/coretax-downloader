@@ -108,6 +108,14 @@
         {/each}
       </ul>
     {/if}
+    {#if $view.nameFallbacks.length}
+      <p class="warn"><b>{$view.nameFallbacks.length} file memakai nama asli</b> karena kolom nama tidak terbaca:</p>
+      <ul>
+        {#each $view.nameFallbacks as f (`${f.row}-${f.document}`)}
+          <li>Baris {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+        {/each}
+      </ul>
+    {/if}
     <div class="actions">
       {#if $route === 'downloads' && $view.counts.saved > 0}
         <button type="button" class="primary" onclick={onShowFolder}>Buka folder</button>
@@ -164,6 +172,9 @@
   }
   .fail {
     color: #b3261e;
+  }
+  .warn {
+    color: #a15c00;
   }
   .counts {
     font-size: 12px;

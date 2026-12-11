@@ -1,6 +1,16 @@
-// Spec §8: cleaning, the 150-character cap, never overwriting, and the Batch subfolder.
+// @vitest-environment happy-dom
+// Spec §8: cleaning, the 150-character cap, never overwriting, the Batch subfolder,
+// and "per kolom" names built from the row's cells.
 import { describe, it, expect } from 'vitest';
-import { batchSubfolder, cleanFileName, cleanFolderName, freeName, originalName } from '@/utils/naming';
+import {
+  batchSubfolder,
+  cleanFileName,
+  cleanFolderName,
+  columnNaming,
+  freeName,
+  nameFromCells,
+  originalName,
+} from '@/utils/naming';
 
 describe('cleanFileName', () => {
   it('replaces forbidden characters, % and control characters with _', () => {
@@ -47,11 +57,11 @@ describe('freeName', () => {
 
 describe('originalName', () => {
   it('uses the server FileName, cleaned', () => {
-    expect(originalName({ fileName: 'FK/001.pdf' })).toBe('FK_001.pdf');
+    expect(originalName({ fileName: 'FK/001.pdf' })).toEqual({ name: 'FK_001.pdf' });
   });
 
   it('falls back to a plain name without a FileName', () => {
-    expect(originalName({ fileName: null })).toBe('dokumen.pdf');
+    expect(originalName({ fileName: null })).toEqual({ name: 'dokumen.pdf' });
   });
 });
 
@@ -71,5 +81,83 @@ describe('batchSubfolder', () => {
   it('cleans folder names like file names, without adding .pdf', () => {
     expect(cleanFolderName(' .a:b. ')).toBe('a_b');
     expect(cleanFolderName('')).toBe('Batch');
+  });
+});
+
+describe('nameFromCells ("per kolom")', () => {
+  const headers = ['AKSI', 'Nomor Faktur Pajak', 'Nama Pembeli', 'DPP'];
+  const cells = ['', '04002600001', 'PT Contoh Makmur', '1000000'];
+  const base = { headers, cells, fileName: 'FK_FK-001_1.pdf' };
+
+  it('joins the picked columns, in the picked order, with the separator', () => {
+    expect(nameFromCells({ ...base, columns: ['Nama Pembeli', 'Nomor Faktur Pajak'], separator: '_' })).toEqual({
+      name: 'PT Contoh Makmur_04002600001.pdf',
+    });
+    expect(nameFromCells({ ...base, columns: ['Nomor Faktur Pajak', 'DPP'], separator: '-' })).toEqual({
+      name: '04002600001-1000000.pdf',
+    });
+  });
+
+  it('cleans the joined name', () => {
+    const slashed = ['', '040/026', 'PT "Contoh"', ''];
+    expect(nameFromCells({ ...base, cells: slashed, columns: ['Nomor Faktur Pajak', 'Nama Pembeli'], separator: ' ' })).toEqual({
+      name: '040_026 PT _Contoh_.pdf',
+    });
+  });
+
+  it('falls back to FileName when a picked column is empty, and says why', () => {
+    const empty = ['', '04002600001', '  ', '1'];
+    expect(nameFromCells({ ...base, cells: empty, columns: ['Nomor Faktur Pajak', 'Nama Pembeli'], separator: '_' })).toEqual({
+      name: 'FK_FK-001_1.pdf',
+      fallback: 'kolom "Nama Pembeli" kosong',
+    });
+  });
+
+  it('falls back to FileName when a picked header is no longer on the list', () => {
+    expect(nameFromCells({ ...base, columns: ['Nomor Faktur Pajak', 'NPWP Pembeli'], separator: '_' })).toEqual({
+      name: 'FK_FK-001_1.pdf',
+      fallback: 'kolom "NPWP Pembeli" tidak ada lagi',
+    });
+  });
+
+  it('falls back to FileName when the row lacks the cell', () => {
+    expect(nameFromCells({ ...base, cells: ['', '1'], columns: ['DPP'], separator: '_' })).toEqual({
+      name: 'FK_FK-001_1.pdf',
+      fallback: 'kolom "DPP" kosong',
+    });
+  });
+
+  it('uses FileName when no column is picked', () => {
+    expect(nameFromCells({ ...base, columns: [], separator: '_' })).toEqual({
+      name: 'FK_FK-001_1.pdf',
+      fallback: 'tidak ada kolom dipilih',
+    });
+  });
+
+  it('matches headers ignoring extra spaces', () => {
+    expect(nameFromCells({ ...base, headers: ['AKSI', ' Nomor  Faktur Pajak '], columns: ['Nomor Faktur Pajak'], separator: '_' }).name).toBe(
+      '04002600001.pdf',
+    );
+  });
+});
+
+describe('columnNaming', () => {
+  function row(): HTMLTableRowElement {
+    document.body.innerHTML = `<table>
+      <thead><tr><th><input type="checkbox"></th><th>AKSI</th><th>Nomor Faktur Pajak</th><th>Nama Pembeli</th></tr>
+             <tr><th></th><th><input></th><th><input></th><th><input></th></tr></thead>
+      <tbody><tr><td><input type="checkbox"></td><td><button>PDF</button></td><td> 04002600001 </td><td>PT Contoh Makmur</td></tr></tbody>
+    </table>`;
+    return document.querySelector('tbody tr')!;
+  }
+
+  it('reads the cells of the clicked row under the first header row', () => {
+    const naming = columnNaming({ columns: ['Nomor Faktur Pajak', 'Nama Pembeli'], separator: '_' });
+    expect(naming({ fileName: 'FK.pdf', row: row() })).toEqual({ name: '04002600001_PT Contoh Makmur.pdf' });
+  });
+
+  it('falls back to FileName without a row', () => {
+    const naming = columnNaming({ columns: ['Nama Pembeli'], separator: '_' });
+    expect(naming({ fileName: 'FK.pdf' })).toEqual({ name: 'FK.pdf', fallback: 'baris tidak terbaca' });
   });
 });

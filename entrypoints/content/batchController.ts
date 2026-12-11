@@ -12,6 +12,7 @@ import type { BatchStatus, ConfirmDownloadsWarningMessage, ShowLastDownloadMessa
 import { openFolderPage, requestFolderAccess, writeDocument } from '@/utils/messages';
 import { detectSaveRoute, type SaveRoute } from '@/utils/saveRoute';
 import { originalName } from '@/utils/naming';
+import { loadListNaming, loadSubfolderFormat, namingFor } from '@/utils/settings';
 import { settle } from '@/utils/settle';
 import BatchCard from './BatchCard.svelte';
 import { createCatcherPort } from './catcherPort';
@@ -93,7 +94,10 @@ export function createBatchController(ctx: ContentScriptContext) {
       currentRoute = await detectSaveRoute();
       route.set(currentRoute);
       await showCard();
-      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, deps, (event) =>
+      // Settings are read when the Batch starts (spec §8, §9).
+      const [naming, subfolderFormat] = await Promise.all([loadListNaming(request.key), loadSubfolderFormat()]);
+      const batchDeps: BatchDeps = { ...deps, naming: namingFor(naming), subfolderFormat };
+      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, batchDeps, (event) =>
         view.update((v) => reduceBatch(v, event)),
       );
     } finally {

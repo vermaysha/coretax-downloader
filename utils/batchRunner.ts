@@ -3,7 +3,6 @@
 //   - ticket 21 adds a page walker for scope "all" (see `pagesFor`),
 //   - ticket 22 adds limits, pause and expired-session stops around `fetchDocument`,
 //   - ticket 23 swaps the writer behind `deps.writer` (service worker side),
-//   - ticket 24 passes a "per kolom" `deps.naming`,
 //   - ticket 25 starts from a recorded (page, row) and carries counts.
 
 import type { BatchScope } from './batch';
@@ -37,7 +36,7 @@ export interface BatchDeps {
   /** The page heading, for the Batch subfolder. */
   pageTitle(): string;
   now(): Date;
-  /** Batch subfolder format (ticket 24 reads it from settings). */
+  /** Batch subfolder format, from settings (spec §8); default `{judul halaman} {tanggal} {jam}`. */
   subfolderFormat?: string;
 }
 
@@ -147,10 +146,11 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
     return emit({ type: 'duplicate', row, document, name: response.fileName });
   }
 
-  const name = deps.naming({ fileName: response.fileName, row: rowElement });
+  const { name, fallback } = deps.naming({ fileName: response.fileName, row: rowElement });
   const result = await deps.writer.write({ subfolder: ctx.subfolder, name, base64: response.content });
   if (!result.ok) return emit({ type: 'failed', row, document, reason: `Gagal menyimpan: ${result.error}` });
   if (response.fileName) ctx.savedFileNames.add(response.fileName);
+  if (fallback) emit({ type: 'name-fallback', row, document, reason: fallback });
   emit({ type: 'saved', row, document, name: result.name });
 }
 

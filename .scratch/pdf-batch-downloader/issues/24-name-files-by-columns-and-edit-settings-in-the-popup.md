@@ -1,6 +1,6 @@
 # Name files by columns and edit settings in the popup
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 20
 
 ## What to build
@@ -9,6 +9,6 @@ Per [spec](../spec.md) §8, §9, §11: popup settings for the active Document Li
 
 ## Acceptance criteria
 
-- [ ] Unit: name building from cells, fallback to `FileName` on a missing/empty column or unmatched header, separator, cleaning.
-- [ ] E2E: choosing two columns in the popup changes the names written by the next Batch; reset restores defaults and keeps the folder.
-- [ ] Settings survive a reload.
+- [x] Unit: name building from cells, fallback to `FileName` on a missing/empty column or unmatched header, separator, cleaning.
+- [x] E2E: choosing two columns in the popup changes the names written by the next Batch; reset restores defaults and keeps the folder.
+- [x] Settings survive a reload.

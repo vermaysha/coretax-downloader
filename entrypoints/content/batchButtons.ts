@@ -14,6 +14,8 @@ export interface BatchButtonsOptions {
   onOpenSettings: () => void;
   /** One-line folder state for the popover summary. */
   loadFolder: () => Promise<string>;
+  /** One-line naming summary for a Document List key. */
+  loadNaming: (key: string) => Promise<string>;
 }
 
 interface Mounted {
@@ -46,8 +48,7 @@ export function startBatchButtons(ctx: ContentScriptContext, options: BatchButto
         mount(BatchButton, {
           target: container,
           props: {
-            // Ticket 24 makes naming follow the settings; "asli" is the §9 default.
-            naming: 'asli',
+            loadNaming: () => options.loadNaming(keyOf(list.table)),
             loadFolder: options.loadFolder,
             onStart: (scope: BatchScope) =>
               options.onStart({ key: keyOf(list.table), table: list.table, scope }),

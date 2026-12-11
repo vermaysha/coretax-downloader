@@ -2,15 +2,13 @@
 // optional permissions, the one-time warning flag, the offscreen document that
 // mints blob URLs, and chrome.downloads.
 
+import { loadFallbackParent } from './settings';
 import type { DownloadEnd, DownloadsPort } from './writer';
 
 /** The fallback route's optional permissions (manifest `optional_permissions`). */
 export const FALLBACK_PERMISSIONS = { permissions: ['downloads', 'offscreen'] } as const;
 /** storage.local: the user confirmed "Ask where to save" is off. */
 export const WARNING_CONFIRMED_KEY = 'fallbackWarningConfirmed';
-/** storage.local: parent folder inside Downloads (default "Coretax"). */
-export const DOWNLOADS_PARENT_KEY = 'downloadsParent';
-export const DEFAULT_DOWNLOADS_PARENT = 'Coretax';
 /** storage.session: the last download a Batch saved, for "Buka folder". */
 export const LAST_DOWNLOAD_KEY = 'lastDownloadId';
 /** A single PDF should not take this long; past it the Document fails. */
@@ -70,10 +68,8 @@ export function createChromeDownloadsPort(): DownloadsPort {
     async warningConfirmed() {
       return (await browser.storage.local.get(WARNING_CONFIRMED_KEY))[WARNING_CONFIRMED_KEY] === true;
     },
-    async parentFolder() {
-      const value = (await browser.storage.local.get(DOWNLOADS_PARENT_KEY))[DOWNLOADS_PARENT_KEY];
-      return typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_DOWNLOADS_PARENT;
-    },
+    // The popup's "Folder induk di Downloads" setting (storage.sync, spec §9).
+    parentFolder: loadFallbackParent,
     async mintUrl(base64) {
       await ensureOffscreen();
       return (await browser.runtime.sendMessage({ target: 'offscreen', type: 'mint', base64 } satisfies OffscreenMessage)) as string;
