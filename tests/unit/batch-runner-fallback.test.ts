@@ -23,7 +23,7 @@ function harness(access: WriterAccess[]) {
     if (file) queueMicrotask(() => waiting?.({ kind: 'document', ok: true, fileName: file, content: 'eA==', message: null }));
   });
   const deps: BatchDeps = {
-    catcher: { arm: async () => {}, disarm: async () => {}, awaitDocument: () => new Promise((r) => (waiting = r)), takeLists: () => [], problem: () => new Promise(() => {}) },
+    catcher: { arm: async () => {}, peekLists: async () => [], disarm: async () => {}, awaitDocument: () => new Promise((r) => (waiting = r)), takeLists: () => [], problem: () => new Promise(() => {}) },
     writer: {
       access: async () => (access.length > 1 ? access.shift()! : access[0]!),
       write: async (req) => (h.writes.push(req), { ok: true, name: req.name }),

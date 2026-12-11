@@ -1,6 +1,8 @@
 <script lang="ts" module>
   /** This list's share of the tab's Batch: none, this list's (with its count), or another list's. */
   export type ButtonBatch = { state: 'idle' } | { state: 'mine'; label: string } | { state: 'other' };
+  /** Spec §10: a plain start, "Lanjutkan Batch sebelumnya (X dari Y)", or only "Mulai baru" with the reason. */
+  export type ButtonOffer = { state: 'none' } | { state: 'resumable'; label: string } | { state: 'blocked'; reason: string };
 </script>
 
 <script lang="ts">
@@ -15,18 +17,25 @@
     loadFolder: () => Promise<string>;
     /** Called by "Mulai": starts the Batch. */
     onStart: (scope: BatchScope) => void;
+    /** "Lanjutkan Batch sebelumnya": resumes the recorded Batch, in its own scope. */
+    onResume: () => void;
+    /** "Mulai baru": forgets the recorded Batch and starts one. */
+    onStartNew: (scope: BatchScope) => void;
+    /** Whether an interrupted Batch can be resumed, read each time the popover opens. */
+    loadOffer: () => Promise<ButtonOffer>;
     /** Opens the extension settings. */
     onOpenSettings: () => void;
     /** The Batch in this tab, as it concerns this list. */
     batch: Readable<ButtonBatch>;
   }
 
-  let { loadNaming, loadFolder, onStart, onOpenSettings, batch }: Props = $props();
+  let { loadNaming, loadFolder, onStart, onResume, onStartNew, loadOffer, onOpenSettings, batch }: Props = $props();
   const busy = $derived($batch.state !== 'idle');
 
   let open = $state(false);
   let folder = $state('…');
   let naming = $state('…');
+  let offer = $state<ButtonOffer | null>(null);
   let scope = $state<BatchScope>('all');
   const name = `ctd-scope-${Math.random().toString(36).slice(2)}`;
 
@@ -38,6 +47,11 @@
     if (busy) return;
     open = !open;
     if (open) {
+      offer = null;
+      loadOffer().then(
+        (o) => (offer = o),
+        () => (offer = { state: 'none' }),
+      );
       loadNaming().then(
         (n) => (naming = n),
         () => (naming = 'asli'),
@@ -52,6 +66,16 @@
   function start() {
     open = false;
     onStart(scope);
+  }
+
+  function resume() {
+    open = false;
+    onResume();
+  }
+
+  function startNew() {
+    open = false;
+    onStartNew(scope);
   }
 </script>
 
@@ -78,8 +102,20 @@
         Nama: <b>{naming}</b> · Folder: <b>{folder}</b><br />
         <button type="button" class="link" onclick={onOpenSettings}>Ubah di pengaturan extension</button>
       </p>
+      {#if offer?.state === 'blocked'}
+        <p class="reason">{offer.reason}</p>
+      {/if}
       <div class="actions">
-        <button type="button" class="primary" onclick={start}>Mulai</button>
+        {#if offer === null}
+          <button type="button" class="primary" disabled>Mulai</button>
+        {:else if offer.state === 'resumable'}
+          <button type="button" class="primary" onclick={resume}>{offer.label}</button>
+          <button type="button" class="ghost" onclick={startNew}>Mulai baru</button>
+        {:else if offer.state === 'blocked'}
+          <button type="button" class="primary" onclick={startNew}>Mulai baru</button>
+        {:else}
+          <button type="button" class="primary" onclick={start}>Mulai</button>
+        {/if}
         <button type="button" class="ghost" onclick={() => (open = false)}>Batal</button>
       </div>
     </div>
@@ -154,7 +190,20 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+  }
+  .reason {
+    color: #8a3b12;
+    background: #fff4e5;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    margin: 0 0 8px;
+  }
+  .primary:disabled {
+    opacity: 0.5;
+    cursor: wait;
   }
   .primary,
   .ghost {

@@ -18,7 +18,7 @@ export function createCatcherPort(): CatcherPort {
   window.addEventListener('message', (event) => {
     if (event.source !== window || !isFromCatcher(event.data)) return;
     const message = event.data;
-    if (message.kind === 'armed') acks.get(message.id)?.(message.last);
+    if (message.kind === 'armed' || message.kind === 'lists') acks.get(message.id)?.(message.last);
     else if (message.kind === 'document') waiter?.(message.response);
     else if (message.kind === 'list') lists.push(message.list);
     else if (message.kind === 'problem' && !problem) {
@@ -47,7 +47,24 @@ export function createCatcherPort(): CatcherPort {
     });
   }
 
+  function peekLists(): Promise<ListSeen[]> {
+    const id = nextId++;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        acks.delete(id);
+        resolve([]);
+      }, ACK_LIMIT_MS);
+      acks.set(id, (last) => {
+        clearTimeout(timer);
+        acks.delete(id);
+        resolve(last);
+      });
+      window.postMessage({ tag: CATCHER_TAG, from: 'ext', kind: 'peek', id } satisfies ToCatcher, location.origin);
+    });
+  }
+
   return {
+    peekLists,
     arm: () => setArmed(true),
     // Disarming must never throw out of a Batch's cleanup.
     disarm: () => setArmed(false).catch(() => {}),

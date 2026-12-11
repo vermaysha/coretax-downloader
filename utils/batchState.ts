@@ -10,10 +10,12 @@ export type BatchEvent =
   | { type: 'checking'; scope: BatchScope }
   /** No access: the card shows "Pilih folder dulu" / "Akses folder diperlukan". */
   | { type: 'access-needed'; access: Exclude<WriterAccess, { state: 'granted' }> }
-  | { type: 'started'; scope: BatchScope; total: number; page: number; folder: string; subfolder: string }
+  /** `carried`: what a resumed Batch had already done (spec §10). */
+  | { type: 'started'; scope: BatchScope; total: number; page: number; folder: string; subfolder: string; carried?: BatchProgress }
   /** About to click a PDF button. Rows and Documents are 1-based. */
   | { type: 'document'; row: number; document: number }
-  | { type: 'saved'; row: number; document: number; name: string }
+  /** `fileName`: the server's `FileName`, kept for the duplicate rule across a resume. */
+  | { type: 'saved'; row: number; document: number; name: string; fileName?: string | null }
   /** `page` is 1-based; the failure list keeps it for "Coba lagi yang gagal". */
   | { type: 'failed'; page: number; row: number; document: number; reason: string }
   | { type: 'duplicate'; row: number; document: number; name: string }
@@ -22,6 +24,8 @@ export type BatchEvent =
   | { type: 'no-document'; row: number }
   /** The Batch moved to another page (1-based). */
   | { type: 'page'; page: number }
+  /** The list the Batch walks, as known now: a Batch record's guard (spec §10). */
+  | { type: 'guard'; guard: ListGuard }
   /** Rows in scope changed, e.g. once `TotalRecords` is known. */
   | { type: 'total'; total: number }
   /** Spec §5: `TotalRecords` disagrees with the rows processed; a warning, not a failure. */
@@ -68,6 +72,32 @@ export interface BatchFailure {
   reason: string;
 }
 
+/** What identifies the list a Batch walked (spec §5, §10 guard). */
+export interface ListGuard {
+  address: string;
+  /** Source of the Batch's own page moves, if any. */
+  own: string | null;
+  sources: { source: string; query: string | null; total: number }[];
+}
+
+/**
+ * Where a Batch is and what it has done so far: what a Batch record keeps and
+ * a resumed Batch carries on (spec §10).
+ */
+export interface BatchProgress {
+  /** 1-based page the Batch is on. */
+  page: number;
+  /** Rows of `page` already finished (the last finished row, 1-based; 0 = none). */
+  row: number;
+  /** Rows finished over the whole Batch. */
+  processed: number;
+  counts: BatchView['counts'];
+  failures: BatchFailure[];
+  nameFallbacks: BatchFailure[];
+  /** `FileName`s saved, for the duplicate rule. */
+  savedFileNames: string[];
+}
+
 export interface BatchView {
   phase: 'idle' | 'checking' | 'access-needed' | 'running' | 'paused' | 'finished' | 'stopped';
   scope: BatchScope;
@@ -81,6 +111,12 @@ export interface BatchView {
   total: number;
   processed: number;
   page: number;
+  /** Rows of `page` finished (the last finished row, 1-based; 0 = none). */
+  row: number;
+  /** `FileName`s saved, for the duplicate rule across a resume. */
+  savedFileNames: string[];
+  /** The list the Batch walks; null before it started. */
+  guard: ListGuard | null;
   /** Where the Batch is now, e.g. "baris 3, dokumen 1". */
   current: string;
   counts: { saved: number; failed: number; noDocument: number; duplicate: number };
@@ -120,6 +156,9 @@ export function initialView(): BatchView {
     total: 0,
     processed: 0,
     page: 1,
+    row: 0,
+    savedFileNames: [],
+    guard: null,
     current: '',
     counts: { saved: 0, failed: 0, noDocument: 0, duplicate: 0 },
     failures: [],
@@ -146,12 +185,22 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
         accessState: event.access.state,
         folder: 'folder' in event.access ? event.access.folder : '',
       };
-    case 'started':
-      return { ...view, phase: 'running', accessState: '', scope: event.scope, total: event.total, page: event.page, folder: event.folder, subfolder: event.subfolder };
+    case 'started': {
+      const c = event.carried;
+      const carried = c
+        ? { row: c.row, processed: c.processed, counts: { ...c.counts }, failures: [...c.failures], nameFallbacks: [...c.nameFallbacks], savedFileNames: [...c.savedFileNames] }
+        : {};
+      return { ...view, phase: 'running', accessState: '', scope: event.scope, total: event.total, page: event.page, folder: event.folder, subfolder: event.subfolder, ...carried };
+    }
     case 'document':
       return { ...view, current: `baris ${event.row}, dokumen ${event.document}` };
     case 'saved':
-      return { ...view, current: event.name, counts: { ...counts, saved: counts.saved + 1 } };
+      return {
+        ...view,
+        current: event.name,
+        counts: { ...counts, saved: counts.saved + 1 },
+        savedFileNames: event.fileName && !view.savedFileNames.includes(event.fileName) ? [...view.savedFileNames, event.fileName] : view.savedFileNames,
+      };
     case 'failed':
       return {
         ...view,
@@ -165,13 +214,15 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
     case 'no-document':
       return { ...view, counts: { ...counts, noDocument: counts.noDocument + 1 } };
     case 'page':
-      return { ...view, page: event.page };
+      return { ...view, page: event.page, row: 0 };
+    case 'guard':
+      return { ...view, guard: event.guard };
     case 'total':
       return { ...view, total: event.total };
     case 'mismatch':
       return { ...view, warning: `Coretax melaporkan ${event.totalRecords} baris, tetapi ${event.processed} baris diproses.` };
     case 'row-done':
-      return { ...view, processed: view.processed + 1 };
+      return { ...view, processed: view.processed + 1, row: event.row };
     case 'paused':
       return { ...view, phase: 'paused', pauseMessage: `5 dokumen terakhir gagal: ${event.message}` };
     case 'resumed':
