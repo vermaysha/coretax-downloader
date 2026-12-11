@@ -1,6 +1,6 @@
 # Resume an interrupted Batch
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 21, 22
 
 ## What to build
@@ -9,6 +9,6 @@ Per [spec](../spec.md) §10: `beforeunload` guard during a Batch, Batch record i
 
 ## Acceptance criteria
 
-- [ ] E2E: reload the replica mid-Batch, resume, end with every Document saved exactly once in one subfolder and one combined report.
-- [ ] Changing the replica filter or total makes only "Mulai baru" available, with the reason.
-- [ ] Unit: guard comparison and 7-day expiry.
+- [x] E2E: reload the replica mid-Batch, resume, end with every Document saved exactly once in one subfolder and one combined report.
+- [x] Changing the replica filter or total makes only "Mulai baru" available, with the reason.
+- [x] Unit: guard comparison and 7-day expiry.
