@@ -52,6 +52,20 @@ describe('runBatch over every filtered row', () => {
     expect(view.failures).toEqual([{ page: 2, row: 1, document: 1, reason: 'Gagal menyimpan: disk' }]);
   });
 
+  it('pauses after five failures in a row before turning to the next page, and finishes on the last', async () => {
+    const failing = [[['f1'], ['f2'], ['f3'], ['f4'], ['f5']], [['g1'], ['g2'], ['g3'], ['g4'], ['g5']]] as Rows[];
+    const h = harness(failing);
+    h.deps.catcher.awaitDocument = async () => ({ kind: 'document', ok: false, fileName: null, content: null, message: 'gagal' });
+    let pauses = 0;
+    h.deps.askToContinue = async () => {
+      pauses++;
+      expect(h.list.page()).toBe(0);
+    };
+    const view = await walk(h);
+    expect(pauses).toBe(1);
+    expect(view).toMatchObject({ phase: 'finished', counts: { failed: 10 } });
+  });
+
   it('skips a FileName already saved on an earlier page', async () => {
     const h = harness([[['same.pdf']], [['same.pdf']]]);
     const view = await walk(h);

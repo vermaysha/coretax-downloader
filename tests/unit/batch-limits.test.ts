@@ -172,9 +172,17 @@ describe('five failures in a row', () => {
     expect(view(h)).toMatchObject({ phase: 'finished', counts: { saved: 1, failed: 6 } });
   });
 
+  it('finish the Batch instead of pausing when the fifth is the last Document', async () => {
+    const h = harness(() => serverError('gagal'));
+    const outcome = await start(h, table(files.slice(0, 5)));
+    expect(h.pauses).toBe(0);
+    expect(outcome.end).toBe('finished');
+    expect(view(h)).toMatchObject({ phase: 'finished', counts: { failed: 5 } });
+  });
+
   it('counts again from zero after "Lanjutkan"', async () => {
     const h = harness(() => serverError('gagal'));
-    const done = start(h, table([...files, 'f7.pdf', 'f8.pdf', 'f9.pdf', 'f10.pdf']));
+    const done = start(h, table([...files, 'f7.pdf', 'f8.pdf', 'f9.pdf', 'f10.pdf', 'f11.pdf']));
     await vi.advanceTimersByTimeAsync(10);
     expect(h.pauses).toBe(1);
     h.proceed();
@@ -182,6 +190,7 @@ describe('five failures in a row', () => {
     expect(h.pauses).toBe(2);
     expect(view(h).counts.failed).toBe(10);
     h.proceed();
+    await vi.advanceTimersByTimeAsync(10);
     await done;
   });
 

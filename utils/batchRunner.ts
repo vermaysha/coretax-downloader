@@ -166,7 +166,9 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
         if (next !== total) emit({ type: 'total', total: (total = next) });
       }
       startRow = 0;
-      if (run.scope !== 'all' || !(await turnPage(ctx, 'next'))) break;
+      if (run.scope !== 'all' || !paginatorButton(run.table, 'next')) break;
+      await pauseIfDue(ctx);
+      if (!(await turnPage(ctx, 'next'))) break;
       if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
       emit({ type: 'page', page: ctx.page });
       emit({ type: 'guard', guard: ctx.watch.guard() });
@@ -242,6 +244,7 @@ function context(run: BatchRun, deps: BatchDeps, emit: (event: BatchEvent) => vo
     savedFileNames,
     page: 1,
     failuresInRow: 0,
+    pauseDue: null,
     emit(event) {
       if (event.type === 'failed') outcome.failures.push({ page: event.page, row: event.row, document: event.document, reason: event.reason });
       if (event.type === 'saved') outcome.savedFileNames = [...savedFileNames];
@@ -451,6 +454,11 @@ interface RowContext {
   page: number;
   /** Spec §6: failed Documents since the last success or "Lanjutkan". */
   failuresInRow: number;
+  /**
+   * The last failure's reason once `failuresInRow` reached the pause: the Batch
+   * pauses before the next Document, so the last Document ends the Batch instead.
+   */
+  pauseDue: string | null;
 }
 
 /** Fetches every Document of one row, top to bottom; the row is found again by index each time. */
@@ -471,6 +479,7 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
   const row = rowIndex + 1;
   const document = buttonIndex + 1;
 
+  await pauseIfDue(ctx);
   await settled(ctx);
   // e-Faktur re-renders rows after each download: take the button again and re-check §3.
   const rowElement = dataRows(ctx.run.table)[rowIndex];
@@ -503,10 +512,17 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
   emit({ type: 'saved', row, document, name: result.name, fileName: response.fileName });
 }
 
-/** Records a failed Document; the fifth in a row pauses until "Lanjutkan" or "Hentikan". */
-async function documentFailed(ctx: RowContext, row: number, document: number, reason: string) {
+/** Records a failed Document; the fifth in a row pauses the Batch before the next Document. */
+function documentFailed(ctx: RowContext, row: number, document: number, reason: string) {
   ctx.emit({ type: 'failed', page: ctx.page, row, document, reason });
-  if (++ctx.failuresInRow < FAILURES_BEFORE_PAUSE) return;
+  if (++ctx.failuresInRow >= FAILURES_BEFORE_PAUSE) ctx.pauseDue = reason;
+}
+
+/** Spec §6 pause, when due: waits for "Lanjutkan"; "Hentikan" stops the Batch. */
+async function pauseIfDue(ctx: RowContext) {
+  const reason = ctx.pauseDue;
+  if (reason === null) return;
+  ctx.pauseDue = null;
   ctx.emit({ type: 'paused', message: reason });
   const signal = ctx.run.signal;
   const stopped = new Promise<'stop'>((resolve) => {
