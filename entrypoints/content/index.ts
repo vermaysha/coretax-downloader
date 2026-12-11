@@ -1,6 +1,8 @@
 import { CORETAX_MATCH } from '@/utils/coretax';
 import { hasUnrecognisedPdfHints } from '@/utils/documentList';
+import { folderSummary, requestFolderAccess } from '@/utils/messages';
 import type { ExtensionMessage, ListsReport, OpenSettingsMessage } from '@/utils/messages';
+import { createBatchController } from './batchController';
 import { startBatchButtons } from './batchButtons';
 
 export default defineContentScript({
@@ -10,12 +12,13 @@ export default defineContentScript({
     // The catcher runs in the page's main world (spec §2).
     await injectScript('/catcher.js', { keepInDom: true });
 
+    const batches = createBatchController(ctx);
     const buttons = startBatchButtons(ctx, {
-      // Ticket 20 starts a Batch here. Until then "Mulai" only closes the popover.
-      onStart: () => {},
+      onStart: (request) => void batches.start(request),
       onOpenSettings: () => {
         void browser.runtime.sendMessage({ type: 'ctd:open-settings' } satisfies OpenSettingsMessage);
       },
+      loadFolder: async () => folderSummary(await requestFolderAccess()),
     });
 
     browser.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
@@ -23,6 +26,7 @@ export default defineContentScript({
       const report: ListsReport = {
         lists: buttons.lists().map(({ list, key }) => ({ key, rows: list.table.tBodies[0]?.rows.length ?? 0 })),
         unrecognisedPdfHints: hasUnrecognisedPdfHints(document),
+        batch: batches.status(),
       };
       sendResponse(report);
       return false;
