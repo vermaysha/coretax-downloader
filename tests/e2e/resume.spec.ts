@@ -149,9 +149,11 @@ test.describe('a stopped Batch whose failures were retried', () => {
     await expect(card(page).getByText('Batch dihentikan.')).toBeVisible();
     await expect(card(page).getByText('1 gagal:')).toBeVisible();
 
+    // The retry turns back to page 1 and waits for the list to settle around the
+    // Document: about 5 s, so it needs more than the default expect timeout.
     await card(page).getByRole('button', { name: 'Coba lagi yang gagal' }).click();
-    await expect(card(page).getByRole('button', { name: 'Coba lagi yang gagal' })).toHaveCount(0, { timeout: 30_000 });
-    await expect(card(page).getByText('Batch selesai.')).toBeVisible();
+    await expect(card(page).getByText('Batch selesai.')).toBeVisible({ timeout: 30_000 });
+    await expect(card(page).getByRole('button', { name: 'Coba lagi yang gagal' })).toHaveCount(0);
     await card(page).getByRole('button', { name: 'Tutup' }).click();
 
     const popup = await openPopupFor(context, sw, extensionId);
