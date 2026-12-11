@@ -81,7 +81,7 @@ test.describe('a filter changed mid-Batch', () => {
 });
 
 test.describe('TotalRecords that disagrees with the rows', () => {
-  test.use({ replicaOptions: { ebupot: { rowCount: 3, totalRecords: 4 } } });
+  test.use({ replicaOptions: { ebupot: { rowCount: 3, totalRecords: 4, } } });
 
   test('finishes with a warning, not a failure', async ({ page, sw }) => {
     await seedPickedFolder(sw);

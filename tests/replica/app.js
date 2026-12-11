@@ -239,7 +239,10 @@
     }
 
     render(); // the false empty state, before the first list response
-    load();
+    // Coretax is an Angular app: its first list request goes out after the page
+    // has loaded, never while the HTML is still being parsed.
+    if (document.readyState === 'complete') load();
+    else window.addEventListener('load', () => load(), { once: true });
   }
 
   config.lists.forEach(mountList);
