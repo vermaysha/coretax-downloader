@@ -37,23 +37,29 @@ export default defineContentScript({
       },
     });
 
-    browser.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
-      if (message?.type !== 'ctd:get-lists') return false;
-      const report: ListsReport = {
-        lists: buttons.lists().map(({ list, key }) => {
+    /** The detection report for the popup; the resume check waits for the page's catcher. */
+    async function listsReport(): Promise<ListsReport> {
+      const lists = await Promise.all(
+        buttons.lists().map(async ({ list, key }) => {
           const first = dataRows(list.table)[0];
+          const offer = await batches.offer(key).catch(() => null);
           return {
             key,
             rows: list.table.tBodies[0]?.rows.length ?? 0,
             headers: headerTexts(list.table),
             firstRow: first ? rowTexts(first) : null,
+            resumable:
+              offer?.state === 'resumable' ? { processed: offer.record.progress.processed, total: offer.record.total } : null,
           };
         }),
-        unrecognisedPdfHints: hasUnrecognisedPdfHints(document),
-        batch: batches.status(),
-      };
-      sendResponse(report);
-      return false;
+      );
+      return { lists, unrecognisedPdfHints: hasUnrecognisedPdfHints(document), batch: batches.status() };
+    }
+
+    browser.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
+      if (message?.type !== 'ctd:get-lists') return false;
+      void listsReport().then(sendResponse);
+      return true;
     });
 
     // Test seam: the e2e build marks the page so Playwright can see the

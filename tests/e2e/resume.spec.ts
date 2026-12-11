@@ -1,4 +1,4 @@
-// Ticket 25 / spec §10: a Batch cut by a reload can be resumed from the same
+// Spec §10: a Batch cut by a reload can be resumed from the same
 // Document List; it ends with every Document saved once, in one subfolder, with
 // one report for the whole Batch. A changed filter or total offers only
 // "Mulai baru", with the reason.
@@ -7,6 +7,7 @@ import { fictionalRows } from '../replica/rows';
 import { LISTS } from '../replica/site';
 import type { ReplicaOptions } from '../replica/backend';
 import { expect, openList, readPickedFolder, seedPickedFolder, test } from './fixtures';
+import { openPopupFor } from './popup';
 
 const host = (page: Page) => page.locator('ctd-batch-button');
 const card = (page: Page) => page.locator('ctd-batch-card');
@@ -121,5 +122,48 @@ test.describe('a total that changed since the cut', () => {
     await expect(host(page).getByText('Filter atau jumlah data berbeda dari Batch sebelumnya')).toBeVisible();
     await expect(host(page).getByRole('button', { name: /Lanjutkan Batch sebelumnya/ })).toHaveCount(0);
     await expect(host(page).getByRole('button', { name: 'Mulai baru' })).toBeVisible();
+  });
+});
+
+test.describe('a stopped Batch whose failures were retried', () => {
+  test.use({
+    replicaOptions: {
+      efaktur: {
+        ...efaktur,
+        // Row 1 fails once; the retry fetches it.
+        onDocument: ({ row, attempt }) =>
+          row.id.endsWith('-001') && attempt === 1 ? { kind: 'error', message: 'Server sibuk' } : { kind: 'ok', delayMs: 400 },
+      },
+    },
+  });
+
+  test('keeps the fixed failure out of the resumed Batch, and the popup offers the resume', async ({ page, context, sw, extensionId }) => {
+    await seedPickedFolder(sw);
+    await openList(page, 'efaktur');
+    await expect(page.locator('tbody tr')).toHaveCount(2);
+    await host(page).getByRole('button', { name: /Unduh semua PDF/ }).click();
+    await host(page).getByRole('radio', { name: 'Semua hasil filter' }).check();
+    await host(page).getByRole('button', { name: 'Mulai' }).click();
+    await expect(card(page).getByText('✓ 2 tersimpan')).toBeVisible({ timeout: 30_000 });
+    await card(page).getByRole('button', { name: 'Hentikan' }).click();
+    await expect(card(page).getByText('Batch dihentikan.')).toBeVisible();
+    await expect(card(page).getByText('1 gagal:')).toBeVisible();
+
+    await card(page).getByRole('button', { name: 'Coba lagi yang gagal' }).click();
+    await expect(card(page).getByRole('button', { name: 'Coba lagi yang gagal' })).toHaveCount(0, { timeout: 30_000 });
+    await expect(card(page).getByText('Batch selesai.')).toBeVisible();
+    await card(page).getByRole('button', { name: 'Tutup' }).click();
+
+    const popup = await openPopupFor(context, sw, extensionId);
+    await expect(popup.getByText(/Batch sebelumnya bisa dilanjutkan \(\d dari 6\)/)).toBeVisible();
+    await expect(popup.getByText(/tombol "Unduh semua PDF"/)).toBeVisible();
+    await popup.close();
+
+    await host(page).getByRole('button', { name: /Unduh semua PDF/ }).click();
+    await host(page).getByRole('button', { name: /^Lanjutkan Batch sebelumnya/ }).click();
+    await expect(card(page).getByText('Batch selesai.')).toBeVisible({ timeout: 60_000 });
+    await expect(card(page).getByText(/6 PDF tersimpan di/)).toBeVisible();
+    await expect(card(page).getByText(/gagal:/)).toHaveCount(0);
+    expect(files(await readPickedFolder(sw))).toHaveLength(6);
   });
 });

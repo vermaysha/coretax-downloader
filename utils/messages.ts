@@ -18,10 +18,20 @@ export interface BatchStatus {
   total: number;
 }
 
+/** An interrupted Batch that can be resumed: "X dari Y". */
+export interface ResumableBatch {
+  processed: number;
+  total: number;
+}
+
 /** Content script → popup: the detection report (spec §11). */
 export interface ListsReport {
-  /** Document Lists, in page order: key (spec §9), rows on this page, header texts and the first row's cells (for naming). */
-  lists: { key: string; rows: number; headers: string[]; firstRow: string[] | null }[];
+  /**
+   * Document Lists, in page order: key (spec §9), rows on this page, header
+   * texts and the first row's cells (for naming), and the progress of a Batch
+   * record the list's button can resume now (spec §10), else null.
+   */
+  lists: { key: string; rows: number; headers: string[]; firstRow: string[] | null; resumable: ResumableBatch | null }[];
   /** PDF-looking icons sit in table rows that the §3 rule did not accept. */
   unrecognisedPdfHints: boolean;
   /** The Batch running (or waiting for folder access) in this tab, if any. */
