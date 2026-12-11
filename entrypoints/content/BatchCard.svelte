@@ -100,19 +100,22 @@
         {$view.counts.duplicate} duplikat dilewati
       </span>
     </p>
+    {#if $view.warning}
+      <p class="warn" role="note">⚠ {$view.warning}</p>
+    {/if}
     {#if $view.failures.length}
       <p class="fail"><b>{$view.failures.length} gagal:</b></p>
       <ul>
-        {#each $view.failures as f (`${f.row}-${f.document}`)}
-          <li>Baris {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+        {#each $view.failures as f (`${f.page}-${f.row}-${f.document}`)}
+          <li>{#if $view.scope === 'all'}Halaman {f.page} · baris{:else}Baris{/if} {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
         {/each}
       </ul>
     {/if}
     {#if $view.nameFallbacks.length}
       <p class="warn"><b>{$view.nameFallbacks.length} file memakai nama asli</b> karena kolom nama tidak terbaca:</p>
       <ul>
-        {#each $view.nameFallbacks as f (`${f.row}-${f.document}`)}
-          <li>Baris {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+        {#each $view.nameFallbacks as f (`${f.page}-${f.row}-${f.document}`)}
+          <li>{#if $view.scope === 'all'}Halaman {f.page} · baris{:else}Baris{/if} {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
         {/each}
       </ul>
     {/if}

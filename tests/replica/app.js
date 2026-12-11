@@ -65,13 +65,14 @@
 
   function mountList(list, listIndex) {
     const ebupot = list.kind === 'ebupot';
-    const state = { page: 0, rows: list.pageSize, total: null, data: [], loading: false, loaded: false };
+    const state = { page: 0, rows: list.pageSize, total: null, data: [], loading: false, loaded: false, filters: [], sortField: null, sortOrder: 1 };
 
     const tbody = el('tbody', { class: 'p-datatable-tbody' });
     const headRow = el('tr', {}, [
       ...(ebupot ? [] : [el('th', { class: 'p-selection-column' }, [el('p-tableheadercheckbox')])]),
       el('th', { text: 'AKSI' }),
-      ...list.columns.map((c) => el('th', { text: c })),
+      // Clicking a header sorts by it (again: descending), back to page 1, as PrimeNG does.
+      ...list.columns.map((c) => el('th', { class: 'p-sortable-column', text: c, onclick: () => sortBy(c) })),
     ]);
     const thead = el('thead', { class: 'p-datatable-thead' }, [headRow]);
     if (ebupot) {
@@ -96,9 +97,27 @@
           el('button', { class: 'p-button p-button-danger', 'aria-label': 'Export PDF' }, [el('span', { class: 'p-button-icon pi pi-file-pdf' })]),
         ]);
 
+    // A filter on the buyer/withholder name column; applying it goes back to page 1.
+    const nameColumn = list.columns[1];
+    const filterInput = el('input', { type: 'text', 'aria-label': 'Cari ' + nameColumn });
+    const filterBar = el('div', { class: 'replica-filter' }, [
+      filterInput,
+      el('button', {
+        type: 'button',
+        class: 'p-button',
+        text: 'Terapkan filter',
+        onclick: () => {
+          state.filters = filterInput.value ? [{ PropertyName: nameColumn, Value: filterInput.value, MatchMode: 'contains', CaseSensitive: false, AsString: true }] : [];
+          state.page = 0;
+          load(true);
+        },
+      }),
+    ]);
+
     const paginator = el('p-paginator');
     const datatable = el('div', { class: ebupot ? 'nui-tbl p-datatable' : 'p-datatable', 'data-replica-list': String(listIndex) }, [
       toolbar,
+      filterBar,
       el('div', { class: 'p-datatable-wrapper' }, [table]),
       paginator,
     ]);
@@ -117,19 +136,22 @@
       if (!on && overlay) overlay.remove();
     }
 
-    function load() {
-      if (state.loading) return;
+    // `force`: a user change of filter or sort, which PrimeNG sends even while loading.
+    function load(force) {
+      if (state.loading && !force) return;
+      const seq = (state.seq = (state.seq || 0) + 1);
       setLoading(true);
       const body = {
         First: state.page * state.rows,
         Rows: state.rows,
-        SortField: null,
-        SortOrder: 1,
-        Filters: [],
+        SortField: state.sortField,
+        SortOrder: state.sortOrder,
+        Filters: state.filters,
         LanguageId: 'id-ID',
         TaxpayerAggregateIdentifier: 'TP-FIKTIF-0001',
       };
       post(list.listApi, body, ebupot ? 'json' : '', (status, env) => {
+        if (seq !== state.seq) return; // a newer request replaced this one
         setLoading(false);
         if (status !== 200 || !env || !env.Payload) {
           toast('Gagal memuat data');
@@ -149,6 +171,13 @@
         else toast((env && env.Message) || 'Gagal mengunduh dokumen');
         if (list.reloadAfterDownload) load();
       });
+    }
+
+    function sortBy(column) {
+      state.sortOrder = state.sortField === column ? -state.sortOrder : 1;
+      state.sortField = column;
+      state.page = 0;
+      load(true);
     }
 
     function goTo(page) {
@@ -210,7 +239,10 @@
     }
 
     render(); // the false empty state, before the first list response
-    load();
+    // Coretax is an Angular app: its first list request goes out after the page
+    // has loaded, never while the HTML is still being parsed.
+    if (document.readyState === 'complete') load();
+    else window.addEventListener('load', () => load(), { once: true });
   }
 
   config.lists.forEach(mountList);

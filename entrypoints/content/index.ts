@@ -18,6 +18,7 @@ export default defineContentScript({
     const batches = createBatchController(ctx);
     const buttons = startBatchButtons(ctx, {
       onStart: (request) => void batches.start(request),
+      running: batches.running,
       onOpenSettings: () => {
         void browser.runtime.sendMessage({ type: 'ctd:open-settings' } satisfies OpenSettingsMessage);
       },

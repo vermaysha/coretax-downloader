@@ -24,6 +24,8 @@ export interface DocumentRequest {
 }
 
 export interface ListOptions {
+  /** Rows per page in the page's paginator. Default: the list's own (eBupot 10, e-Faktur 50). */
+  pageSize?: number;
   /** Rows generated when `rows` is not given. Default 3. */
   rowCount?: number;
   rows?: ReplicaRow[];
@@ -31,7 +33,7 @@ export interface ListOptions {
   firstListDelayMs?: number;
   /** Delay of every later list response. */
   listDelayMs?: number;
-  /** Reported TotalRecords; default the number of rows. */
+  /** Reported TotalRecords; default the number of rows matching the filter. */
   totalRecords?: number;
   /** Replaces the answer to a Document request; `undefined` means the default. */
   onDocument?: (req: DocumentRequest) => DocumentOutcome | undefined;
@@ -84,8 +86,9 @@ export function createReplica(options: ReplicaOptions = {}) {
     const state = lists.get(kind)!;
     const first = Number(body.First ?? 0);
     const size = Number(body.Rows ?? LISTS[kind].pageSize);
-    const data = state.rows.slice(first, first + size).map(toListItem);
-    const total = state.options.totalRecords ?? state.rows.length;
+    const matching = sortRows(filterRows(state.rows, body.Filters), body.SortField, body.SortOrder);
+    const data = matching.slice(first, first + size).map(toListItem);
+    const total = state.options.totalRecords ?? matching.length;
     state.listCalls += 1;
     const delayMs =
       state.listCalls === 1 ? state.options.firstListDelayMs : state.options.listDelayMs;
@@ -141,7 +144,26 @@ export function createReplica(options: ReplicaOptions = {}) {
     return { status: 404, contentType: 'text/plain', body: 'Not found in replica' };
   }
 
-  return { handle, requests };
+  /** Rows per page the page's paginator uses for a list. */
+  const pageSize = (kind: ListKind) => lists.get(kind)!.options.pageSize ?? LISTS[kind].pageSize;
+
+  return { handle, requests, pageSize };
+}
+
+/** Coretax-style `Filters: [{PropertyName, Value, MatchMode: 'contains'}]` on cell text, case-insensitive. */
+function filterRows(rows: ReplicaRow[], filters: unknown): ReplicaRow[] {
+  if (!Array.isArray(filters)) return rows;
+  return filters.reduce<ReplicaRow[]>((kept, f: { PropertyName?: unknown; Value?: unknown }) => {
+    const value = String(f?.Value ?? '').toLowerCase();
+    if (!value) return kept;
+    return kept.filter((r) => (r.cells[String(f.PropertyName)] ?? '').toLowerCase().includes(value));
+  }, rows);
+}
+
+function sortRows(rows: ReplicaRow[], field: unknown, order: unknown): ReplicaRow[] {
+  if (typeof field !== 'string' || !field) return rows;
+  const sign = order === -1 ? -1 : 1;
+  return [...rows].sort((a, b) => sign * (a.cells[field] ?? '').localeCompare(b.cells[field] ?? '', 'id', { numeric: true }));
 }
 
 export type Replica = ReturnType<typeof createReplica>;

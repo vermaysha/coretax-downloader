@@ -1,12 +1,17 @@
 // Main-world script injected by the content script (spec §2, §4).
 // While armed (only during a Batch) it forwards Document responses and list
-// totals, and holds back the page's own blob save. Disarmed, the page behaves
+// totals with their filter, sort and paging, and holds back the page's own
+// blob save. It remembers only the latest list's total and query in the page. Disarmed, the page behaves
 // as Coretax made it. It reads response bodies only, never headers or tokens.
 import { classifyResponse } from '@/utils/envelope';
-import { CATCHER_TAG, isToCatcher, type FromCatcher } from '@/utils/catcherProtocol';
+import { CATCHER_TAG, isToCatcher, type FromCatcher, type ListMessage } from '@/utils/catcherProtocol';
+import { listQuery } from '@/utils/listQuery';
 
 export default defineUnlistedScript(() => {
   let armed = false;
+  // The latest response of each list, kept in this page only and handed over on
+  // arming, so a Batch started without a list request still knows TotalRecords (spec §5).
+  const lastLists = new Map<string, ListMessage>();
   type Payload = FromCatcher extends infer M ? (M extends unknown ? Omit<M, 'tag' | 'from'> : never) : never;
   const post = (message: Payload) =>
     window.postMessage({ tag: CATCHER_TAG, from: 'page', ...message }, location.origin);
@@ -14,18 +19,21 @@ export default defineUnlistedScript(() => {
   window.addEventListener('message', (event) => {
     if (event.source !== window || !isToCatcher(event.data)) return;
     armed = event.data.on;
-    post({ kind: 'armed', on: armed, id: event.data.id });
+    post({ kind: 'armed', on: armed, id: event.data.id, last: armed ? [...lastLists.values()] : [] });
   });
 
   // Catch: read each XHR's JSON body when it ends.
   const XHR = XMLHttpRequest.prototype;
   const send = XHR.send;
   XHR.send = function (this: XMLHttpRequest, ...args: Parameters<XMLHttpRequest['send']>) {
+    const body = args[0];
     this.addEventListener('loadend', () => {
-      if (!armed) return;
       const response = classifyResponse(readJson(this));
-      if (response?.kind === 'document') post({ kind: 'document', response });
-      else if (response?.kind === 'list') post({ kind: 'list', totalRecords: response.totalRecords });
+      if (response?.kind === 'list') {
+        const list: ListMessage = { source: pathOf(this.responseURL), totalRecords: response.totalRecords, ...listQuery(body) };
+        lastLists.set(list.source, list);
+        if (armed) post({ kind: 'list', list });
+      } else if (armed && response?.kind === 'document') post({ kind: 'document', response });
     });
     return send.apply(this, args);
   };
@@ -52,6 +60,14 @@ export default defineUnlistedScript(() => {
     document.documentElement.dataset.ctdCatcher = 'ready';
   }
 });
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
 
 function readJson(xhr: XMLHttpRequest): unknown {
   try {

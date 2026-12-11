@@ -1,12 +1,14 @@
 // Keeps one Batch button per Document List on the page (spec §3, §11).
 
 import { mount, unmount } from 'svelte';
+import { derived, type Readable } from 'svelte/store';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { createShadowRootUi, type ShadowRootContentScriptUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { BatchRequest, BatchScope } from '@/utils/batch';
 import { watchDocumentLists, type DocumentList } from '@/utils/documentList';
 import { documentListKey } from '@/utils/documentListKey';
-import BatchButton from './BatchButton.svelte';
+import BatchButton, { type ButtonBatch } from './BatchButton.svelte';
+import type { RunningBatch } from './batchController';
 
 export interface BatchButtonsOptions {
   /** "Mulai" was pressed on one list's popover. */
@@ -16,12 +18,23 @@ export interface BatchButtonsOptions {
   loadFolder: () => Promise<string>;
   /** One-line naming summary for a Document List key. */
   loadNaming: (key: string) => Promise<string>;
+  /** The Batch running in this tab, if any. */
+  running: Readable<RunningBatch | null>;
 }
 
 interface Mounted {
   list: DocumentList;
   ui?: ShadowRootContentScriptUi<ReturnType<typeof mount>>;
   removed: boolean;
+}
+
+/** Spec §11: this list's button shows the count; the others are disabled. */
+function buttonBatch(running: Readable<RunningBatch | null>, table: HTMLTableElement): Readable<ButtonBatch> {
+  return derived(running, (r): ButtonBatch => {
+    if (!r) return { state: 'idle' };
+    if (r.table !== table) return { state: 'other' };
+    return { state: 'mine', label: `⏳ ${r.processed}/${r.total}` };
+  });
 }
 
 /**
@@ -50,6 +63,7 @@ export function startBatchButtons(ctx: ContentScriptContext, options: BatchButto
           props: {
             loadNaming: () => options.loadNaming(keyOf(list.table)),
             loadFolder: options.loadFolder,
+            batch: buttonBatch(options.running, list.table),
             onStart: (scope: BatchScope) =>
               options.onStart({ key: keyOf(list.table), table: list.table, scope }),
             onOpenSettings: options.onOpenSettings,

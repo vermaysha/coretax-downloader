@@ -55,6 +55,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
       arm: async () => void h.armed.push((armed = true)),
       disarm: async () => void h.armed.push((armed = false)),
       awaitDocument: () => new Promise((resolve) => (waiting = resolve)),
+      takeLists: () => [],
     },
     writer: {
       access: async () => (access.length > 1 ? access.shift()! : access[0]!),
@@ -69,6 +70,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
     openFolderPage: () => void h.folderPagesOpened++,
     pageTitle: () => 'Pajak Keluaran',
     now: () => new Date(2026, 11, 11, 14, 30),
+    address: () => location.href,
   };
   return h;
 }
@@ -109,7 +111,7 @@ describe('runBatch on the current page', () => {
     h.deps.naming = columnNaming({ columns: ['Nomor', 'NPWP'], separator: '_' });
     const view = await run(h, table([['FK_1.pdf']]));
     expect(h.writes.map((w) => w.name)).toEqual(['FK_1.pdf']);
-    expect(view.nameFallbacks).toEqual([{ row: 1, document: 1, reason: 'kolom "NPWP" tidak ada lagi' }]);
+    expect(view.nameFallbacks).toEqual([{ page: 1, row: 1, document: 1, reason: 'kolom "NPWP" tidak ada lagi' }]);
   });
 
   it('holds the catcher armed only during the Batch', async () => {
@@ -136,7 +138,7 @@ describe('runBatch on the current page', () => {
 
     expect(h.writes.map((w) => w.name)).toEqual(['good.pdf']);
     expect(view.counts).toMatchObject({ saved: 1, failed: 1 });
-    expect(view.failures).toEqual([{ row: 1, document: 1, reason: 'Dokumen tidak tersedia' }]);
+    expect(view.failures).toEqual([{ page: 1, row: 1, document: 1, reason: 'Dokumen tidak tersedia' }]);
   });
 
   it('skips a Document whose FileName was already saved in this Batch', async () => {

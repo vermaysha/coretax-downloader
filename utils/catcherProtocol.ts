@@ -3,6 +3,14 @@
 // and the tag.
 
 import type { DocumentResponse } from './envelope';
+import type { ListQuery } from './listQuery';
+
+/** A list response as the catcher forwards it: `TotalRecords` plus filter, sort and paging. */
+export interface ListMessage extends ListQuery {
+  /** Path of the list request (no origin, no query). */
+  source: string;
+  totalRecords: number;
+}
 
 export const CATCHER_TAG = 'ctd-catcher';
 
@@ -11,9 +19,10 @@ export type ToCatcher = { tag: typeof CATCHER_TAG; from: 'ext'; kind: 'arm'; on:
 
 /** Catcher → content script. */
 export type FromCatcher =
-  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'armed'; on: boolean; id: number }
+  /** `last`: the latest response of each list before arming, so a Batch knows its starting list. */
+  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'armed'; on: boolean; id: number; last: ListMessage[] }
   | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'document'; response: DocumentResponse }
-  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'list'; totalRecords: number };
+  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'list'; list: ListMessage };
 
 export function isFromCatcher(data: unknown): data is FromCatcher {
   const d = data as { tag?: unknown; from?: unknown } | null;

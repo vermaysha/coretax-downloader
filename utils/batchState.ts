@@ -19,12 +19,20 @@ export type BatchEvent =
   /** A saved Document used its original name: a "per kolom" cell was empty or its header gone (spec §8). */
   | { type: 'name-fallback'; row: number; document: number; reason: string }
   | { type: 'no-document'; row: number }
+  /** The Batch moved to another page (1-based). */
+  | { type: 'page'; page: number }
+  /** Rows in scope changed, e.g. once `TotalRecords` is known. */
+  | { type: 'total'; total: number }
+  /** Spec §5: `TotalRecords` disagrees with the rows processed; a warning, not a failure. */
+  | { type: 'mismatch'; totalRecords: number; processed: number }
   /** Every Document of a row was handled. */
   | { type: 'row-done'; row: number }
   | { type: 'finished' }
   | { type: 'stopped'; reason: string };
 
 export interface BatchFailure {
+  /** 1-based page the row was on. */
+  page: number;
   row: number;
   document: number;
   reason: string;
@@ -50,6 +58,8 @@ export interface BatchView {
   /** Documents saved under their original name instead of the column name. */
   nameFallbacks: BatchFailure[];
   stopReason: string;
+  /** `TotalRecords` mismatch for the end report; '' when none. */
+  warning: string;
 }
 
 const ACCESS_TITLES: Record<BatchView['accessState'] & string, string> = {
@@ -77,6 +87,7 @@ export function initialView(): BatchView {
     failures: [],
     nameFallbacks: [],
     stopReason: '',
+    warning: '',
   };
 }
 
@@ -103,14 +114,20 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
       return {
         ...view,
         counts: { ...counts, failed: counts.failed + 1 },
-        failures: [...view.failures, { row: event.row, document: event.document, reason: event.reason }],
+        failures: [...view.failures, { page: view.page, row: event.row, document: event.document, reason: event.reason }],
       };
     case 'duplicate':
       return { ...view, counts: { ...counts, duplicate: counts.duplicate + 1 } };
     case 'name-fallback':
-      return { ...view, nameFallbacks: [...view.nameFallbacks, { row: event.row, document: event.document, reason: event.reason }] };
+      return { ...view, nameFallbacks: [...view.nameFallbacks, { page: view.page, row: event.row, document: event.document, reason: event.reason }] };
     case 'no-document':
       return { ...view, counts: { ...counts, noDocument: counts.noDocument + 1 } };
+    case 'page':
+      return { ...view, page: event.page };
+    case 'total':
+      return { ...view, total: event.total };
+    case 'mismatch':
+      return { ...view, warning: `Coretax melaporkan ${event.totalRecords} baris, tetapi ${event.processed} baris diproses.` };
     case 'row-done':
       return { ...view, processed: view.processed + 1 };
     case 'finished':

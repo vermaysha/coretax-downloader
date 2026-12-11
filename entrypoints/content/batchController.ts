@@ -2,7 +2,7 @@
 // shows the card while it runs and after it ends.
 
 import { mount, unmount } from 'svelte';
-import { writable } from 'svelte/store';
+import { writable, type Readable } from 'svelte/store';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { createShadowRootUi, type ShadowRootContentScriptUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { BatchRequest } from '@/utils/batch';
@@ -22,7 +22,15 @@ export function pageTitle(): string {
   return document.querySelector('h1')?.textContent?.trim() || document.title.trim() || 'Coretax';
 }
 
+/** The Batch running in this tab, for the Batch buttons (spec §11). */
+export interface RunningBatch {
+  table: HTMLTableElement;
+  processed: number;
+  total: number;
+}
+
 export function createBatchController(ctx: ContentScriptContext) {
+  const running = writable<RunningBatch | null>(null);
   const catcher = createCatcherPort();
   const view = writable<BatchView>(initialView());
   let current: { key: string; abort: AbortController } | null = null;
@@ -44,6 +52,7 @@ export function createBatchController(ctx: ContentScriptContext) {
     openFolderPage,
     pageTitle,
     now: () => new Date(),
+    address: () => location.origin + location.pathname,
   };
 
   async function showCard() {
@@ -90,6 +99,7 @@ export function createBatchController(ctx: ContentScriptContext) {
     const abort = new AbortController();
     current = { key: request.key, abort };
     view.set(initialView());
+    running.set({ table: request.table, processed: 0, total: 0 });
     try {
       currentRoute = await detectSaveRoute();
       route.set(currentRoute);
@@ -97,11 +107,13 @@ export function createBatchController(ctx: ContentScriptContext) {
       // Settings are read when the Batch starts (spec §8, §9).
       const [naming, subfolderFormat] = await Promise.all([loadListNaming(request.key), loadSubfolderFormat()]);
       const batchDeps: BatchDeps = { ...deps, naming: namingFor(naming), subfolderFormat };
-      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, batchDeps, (event) =>
-        view.update((v) => reduceBatch(v, event)),
-      );
+      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, batchDeps, (event) => {
+        view.update((v) => reduceBatch(v, event));
+        running.set({ table: request.table, processed: latest.processed, total: latest.total });
+      });
     } finally {
       current = null;
+      running.set(null);
     }
   }
 
@@ -112,6 +124,7 @@ export function createBatchController(ctx: ContentScriptContext) {
 
   return {
     start,
+    running: running as Readable<RunningBatch | null>,
     /** The Batch in this tab, for the popup; null when none is running. */
     status(): BatchStatus | null {
       if (!current) return null;
