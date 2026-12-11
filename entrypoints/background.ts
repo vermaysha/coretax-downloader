@@ -1,12 +1,19 @@
 // Service worker (spec §2): writes files and checks folder permission. It keeps
 // no Batch state; each write stands alone.
+import { confirmFallbackWarning, createChromeDownloadsPort, showLastDownload } from '@/utils/downloadsPort';
 import { loadFolder, saveFolder } from '@/utils/folderStore';
 import type { ExtensionMessage } from '@/utils/messages';
-import { createFolderWriter, type DocumentWriter } from '@/utils/writer';
+import { HIDE_PICKER_TEST_KEY, type SaveRoute } from '@/utils/saveRoute';
+import { createDownloadsWriter, createFolderWriter, type DocumentWriter } from '@/utils/writer';
 
 export default defineBackground(() => {
-  // Ticket 23: choose the Downloads fallback writer where there is no picker.
-  const writer: DocumentWriter = createFolderWriter(loadFolder);
+  // The sender detects the route (the worker has no window); the folder route
+  // never touches the downloads permission (spec §7).
+  const writers: Record<SaveRoute, DocumentWriter> = {
+    folder: createFolderWriter(loadFolder),
+    downloads: createDownloadsWriter(createChromeDownloadsPort()),
+  };
+  const writerFor = (route: SaveRoute | undefined) => writers[route ?? 'folder'];
 
   browser.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
     switch (message?.type) {
@@ -19,11 +26,19 @@ export default defineBackground(() => {
         void browser.tabs.create({ url: browser.runtime.getURL('/folder.html') });
         return false;
       case 'ctd:folder-access':
-        writer.access().then(sendResponse, () => sendResponse({ state: 'none' }));
+        writerFor(message.route)
+          .access()
+          .then(sendResponse, () => sendResponse({ state: 'none' }));
         return true;
       case 'ctd:write-document':
-        writer.write(message.request).then(sendResponse);
+        writerFor(message.route).write(message.request).then(sendResponse);
         return true;
+      case 'ctd:confirm-downloads-warning':
+        confirmFallbackWarning().then(() => sendResponse(true));
+        return true;
+      case 'ctd:show-last-download':
+        void showLastDownload().catch(() => {});
+        return false;
       default:
         return false;
     }
@@ -34,6 +49,9 @@ export default defineBackground(() => {
   if (import.meta.env.MODE === 'e2e') {
     Object.assign(globalThis, {
       ctdTest: {
+        async hideFolderPicker() {
+          await browser.storage.local.set({ [HIDE_PICKER_TEST_KEY]: true });
+        },
         async seedOpfsFolder(name: string) {
           const root = await navigator.storage.getDirectory();
           await saveFolder(await root.getDirectoryHandle(name, { create: true }));
