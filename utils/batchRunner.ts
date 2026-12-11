@@ -1,6 +1,6 @@
 // Drives one Batch (spec §4–§7). Runs in the content script, but takes every
 // side effect as a dependency so it can be tested and extended:
-//   - ticket 21 adds a page walker for scope "all" (see `pagesFor`),
+//   - scope "all" walks every page with the paginator (ticket 21),
 //   - ticket 22 adds limits, pause and expired-session stops around `fetchDocument`,
 //   - ticket 23 swaps the writer behind `deps.writer` (service worker side),
 //   - ticket 24 passes a "per kolom" `deps.naming`,
@@ -24,6 +24,20 @@ export interface CatcherPort {
   disarm(): Promise<void>;
   /** The next Document response, or null after `timeoutMs`. Call before clicking. */
   awaitDocument(timeoutMs: number): Promise<DocumentResponse | null>;
+  /**
+   * List responses seen since the last call, oldest first. The first call after
+   * `arm` also returns the list response seen just before the Batch, if any.
+   */
+  takeLists(): ListSeen[];
+}
+
+/** One list response: its `TotalRecords` and the request's filter, sort and paging. */
+export interface ListSeen {
+  totalRecords: number;
+  /** Filter, sort and page size of the request (spec §5); null when unreadable. */
+  query: string | null;
+  /** Index of the first row requested; null when unreadable. */
+  first: number | null;
 }
 
 export interface BatchDeps {
@@ -39,6 +53,8 @@ export interface BatchDeps {
   now(): Date;
   /** Batch subfolder format (ticket 24 reads it from settings). */
   subfolderFormat?: string;
+  /** The tab's address; a change stops the Batch (spec §5). */
+  address(): string;
 }
 
 export interface BatchRun {
@@ -57,28 +73,125 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
   const folder = await waitForAccess(run, deps, emit);
   if (folder === null) return emit({ type: 'stopped', reason: STOPPED_BY_USER });
 
-  if (run.scope !== 'page') {
-    return emit({ type: 'stopped', reason: 'Cakupan "Semua hasil filter" belum tersedia; pilih "Halaman ini saja".' });
-  }
-
   const subfolder = batchSubfolder({ title: deps.pageTitle(), at: deps.now(), format: deps.subfolderFormat });
-  const savedFileNames = new Set<string>();
+  const ctx: RowContext = { run, deps, emit, subfolder, savedFileNames: new Set(), watch: new ListWatch(deps), page: 1 };
   await deps.catcher.arm();
   try {
     await deps.settle(run.table);
-    const total = dataRows(run.table).length;
-    emit({ type: 'started', scope: run.scope, total, page: currentPage(run.table), folder, subfolder });
+    ctx.watch.check();
+    if (run.scope === 'all') await rewind(ctx);
+    ctx.page = currentPage(run.table);
+    ctx.watch.expectPage(run.table, ctx.page);
 
-    for (let row = 0; row < total; row++) {
+    let processed = 0;
+    let total = estimateTotal(ctx, processed);
+    emit({ type: 'started', scope: run.scope, total, page: ctx.page, folder, subfolder });
+
+    for (;;) {
+      const rows = dataRows(run.table).length;
+      for (let row = 0; row < rows; row++) {
+        if (run.signal.aborted) return emit({ type: 'stopped', reason: STOPPED_BY_USER });
+        await fetchRow(row, ctx);
+        emit({ type: 'row-done', row: row + 1 });
+        processed++;
+        const next = estimateTotal(ctx, processed - row - 1);
+        if (next !== total) emit({ type: 'total', total: (total = next) });
+      }
+      if (run.scope !== 'all' || !(await turnPage(ctx, 'next'))) break;
       if (run.signal.aborted) return emit({ type: 'stopped', reason: STOPPED_BY_USER });
-      await fetchRow(row, { run, deps, emit, subfolder, savedFileNames });
-      emit({ type: 'row-done', row: row + 1 });
+      emit({ type: 'page', page: ctx.page });
+      const next = estimateTotal(ctx, processed);
+      if (next !== total) emit({ type: 'total', total: (total = next) });
+    }
+
+    const reported = ctx.watch.totalRecords;
+    if (run.scope === 'all' && reported !== null && reported !== processed) {
+      emit({ type: 'mismatch', totalRecords: reported, processed });
     }
     emit({ type: 'finished' });
   } catch (error) {
     emit({ type: 'stopped', reason: error instanceof Error ? error.message : String(error) });
   } finally {
     await deps.catcher.disarm();
+  }
+}
+
+/**
+ * Rows in scope: `TotalRecords` when known ("Semua hasil filter"), otherwise the
+ * rows before this page plus the rows showing.
+ */
+function estimateTotal(ctx: RowContext, before: number): number {
+  const showing = dataRows(ctx.run.table).length;
+  if (ctx.run.scope === 'all' && ctx.watch.totalRecords !== null) return ctx.watch.totalRecords;
+  return before + showing;
+}
+
+/** Spec §5: back to page 1 by clicking previous until it is disabled. */
+async function rewind(ctx: RowContext) {
+  while (await turnPage(ctx, 'prev')) {
+    if (ctx.run.signal.aborted) return;
+  }
+}
+
+/**
+ * Clicks the paginator's previous or next button once and waits for the new page.
+ * Returns false when the button is missing or disabled (first or last page).
+ */
+async function turnPage(ctx: RowContext, direction: 'prev' | 'next'): Promise<boolean> {
+  const { run, deps, watch } = ctx;
+  await deps.settle(run.table);
+  watch.check();
+  const button = paginatorButton(run.table, direction);
+  if (!button) return false;
+  const from = currentPage(run.table);
+  const to = direction === 'next' ? from + 1 : from - 1;
+  button.click();
+  await deps.settle(run.table);
+  watch.check({ moving: true });
+  if (currentPage(run.table) !== to) throw new Error(LIST_CHANGED);
+  ctx.page = to;
+  watch.expectPage(run.table, to);
+  return true;
+}
+
+const LIST_CHANGED = 'Daftar berubah selama Batch (filter, urutan atau halaman diubah). File yang sudah tersimpan tetap ada.';
+const ADDRESS_CHANGED = 'Alamat halaman berubah selama Batch. File yang sudah tersimpan tetap ada.';
+
+/**
+ * Spec §5 "stop if the list changes under the Batch": every list response must
+ * keep the filter and sort the Batch started with, and the page it is on, except
+ * across the Batch's own page moves. The page address must not change either.
+ */
+class ListWatch {
+  totalRecords: number | null = null;
+  private query: string | null = null;
+  private first: number | null = null;
+  private page: { table: HTMLTableElement; page: number } | null = null;
+  private readonly address: string;
+
+  constructor(private readonly deps: BatchDeps) {
+    this.address = deps.address();
+  }
+
+  expectPage(table: HTMLTableElement, page: number) {
+    this.page = { table, page };
+  }
+
+  /** Throws when the list or the address changed; `moving` accepts a new page. */
+  check({ moving = false } = {}) {
+    if (this.deps.address() !== this.address) throw new Error(ADDRESS_CHANGED);
+    for (const list of this.deps.catcher.takeLists()) {
+      this.totalRecords = list.totalRecords;
+      if (list.query !== null) {
+        if (this.query === null) this.query = list.query;
+        else if (list.query !== this.query) throw new Error(LIST_CHANGED);
+      }
+      if (list.first !== null) {
+        if (this.first === null || moving) this.first = list.first;
+        else if (list.first !== this.first) throw new Error(LIST_CHANGED);
+      }
+    }
+    if (!moving && this.page && currentPage(this.page.table) !== this.page.page) throw new Error(LIST_CHANGED);
   }
 }
 
@@ -105,6 +218,9 @@ interface RowContext {
   emit: (event: BatchEvent) => void;
   subfolder: string;
   savedFileNames: Set<string>;
+  watch: ListWatch;
+  /** 1-based page the Batch is on. */
+  page: number;
 }
 
 /** Fetches every Document of one row, top to bottom; the row is found again by index each time. */
@@ -126,6 +242,7 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
   const document = buttonIndex + 1;
 
   await deps.settle(ctx.run.table);
+  ctx.watch.check();
   // e-Faktur re-renders rows after each download: take the button again and re-check §3.
   const rowElement = dataRows(ctx.run.table)[rowIndex];
   const button = rowPdfButtons(rowElement)[buttonIndex];
@@ -163,6 +280,13 @@ export function dataRows(table: HTMLTableElement): HTMLTableRowElement[] {
 function rowPdfButtons(row: HTMLTableRowElement | undefined): HTMLButtonElement[] {
   if (!row) return [];
   return [...row.querySelectorAll('button')].filter((b) => b.closest('tr') === row && isPdfButton(b));
+}
+
+function paginatorButton(table: HTMLTableElement, direction: 'prev' | 'next'): HTMLButtonElement | null {
+  const container = table.closest('.p-datatable') ?? table.parentElement;
+  const button = container?.querySelector<HTMLButtonElement>(`.p-paginator-${direction}`);
+  if (!button || button.disabled || button.classList.contains('p-disabled')) return null;
+  return button;
 }
 
 /** The paginator's highlighted page number, or 1 when the list has no paginator. */
