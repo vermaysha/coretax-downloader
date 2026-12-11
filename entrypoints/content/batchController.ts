@@ -1,19 +1,21 @@
 // One Batch per tab (spec §3): starts the runner with the real dependencies and
-// shows the card while it runs and after it ends.
+// shows the card while it runs and after it ends. Keeps the last Batch's
+// outcome while its report card is open, for "Coba lagi yang gagal".
 
 import { mount, unmount } from 'svelte';
 import { writable, type Readable } from 'svelte/store';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { createShadowRootUi, type ShadowRootContentScriptUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { BatchRequest } from '@/utils/batch';
-import { runBatch, type BatchDeps } from '@/utils/batchRunner';
-import { initialView, reduceBatch, type BatchView } from '@/utils/batchState';
+import { retryFailures, runBatch, type BatchDeps, type BatchOutcome } from '@/utils/batchRunner';
+import { initialView, reduceBatch, type BatchEvent, type BatchView } from '@/utils/batchState';
 import type { BatchStatus, ConfirmDownloadsWarningMessage, ShowLastDownloadMessage } from '@/utils/messages';
 import { openFolderPage, requestFolderAccess, writeDocument } from '@/utils/messages';
 import { detectSaveRoute, type SaveRoute } from '@/utils/saveRoute';
 import { originalName } from '@/utils/naming';
 import { loadListNaming, loadSubfolderFormat, namingFor } from '@/utils/settings';
 import { settle } from '@/utils/settle';
+import { shapeReportText } from '@/utils/shapeReport';
 import BatchCard from './BatchCard.svelte';
 import { createCatcherPort } from './catcherPort';
 
@@ -34,6 +36,10 @@ export function createBatchController(ctx: ContentScriptContext) {
   const catcher = createCatcherPort();
   const view = writable<BatchView>(initialView());
   let current: { key: string; abort: AbortController } | null = null;
+  /** The ended Batch whose report card is open: request and outcome, for the retry. */
+  let ended: { request: BatchRequest; outcome: BatchOutcome } | null = null;
+  /** "Lanjutkan" on the pause card. */
+  let proceed: (() => void) | null = null;
   let latest: BatchView = initialView();
   let card: ShadowRootContentScriptUi<ReturnType<typeof mount>> | null = null;
   const route = writable<SaveRoute>('folder');
@@ -53,6 +59,7 @@ export function createBatchController(ctx: ContentScriptContext) {
     pageTitle,
     now: () => new Date(),
     address: () => location.origin + location.pathname,
+    askToContinue: () => new Promise<void>((resolve) => (proceed = resolve)),
   };
 
   async function showCard() {
@@ -71,6 +78,12 @@ export function createBatchController(ctx: ContentScriptContext) {
             title,
             onStop: () => current?.abort.abort(),
             onClose: closeCard,
+            onContinue: () => {
+              proceed?.();
+              proceed = null;
+            },
+            onRetry: () => void retry(),
+            onCopyReport: copyReport,
             onOpenFolderPage: openFolderPage,
             route,
             // The runner polls access, so the Batch goes on at its next check.
@@ -91,30 +104,64 @@ export function createBatchController(ctx: ContentScriptContext) {
     if (current) return; // the card stays while a Batch runs
     card?.remove();
     card = null;
+    ended = null;
     view.set(initialView());
   }
 
-  async function start(request: BatchRequest) {
+  /** Copies "Salin info untuk laporan"; false when the clipboard refused. */
+  async function copyReport(): Promise<boolean> {
+    if (!latest.report) return false;
+    try {
+      await navigator.clipboard.writeText(shapeReportText(latest.report, browser.runtime.getManifest().version));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Runs a Batch or a retry as the one Batch of this tab. */
+  async function drive(request: BatchRequest, fresh: boolean, go: (deps: BatchDeps, signal: AbortSignal) => Promise<BatchOutcome>) {
     if (current) return; // one Batch per tab
     const abort = new AbortController();
     current = { key: request.key, abort };
-    view.set(initialView());
-    running.set({ table: request.table, processed: 0, total: 0 });
+    ended = null;
+    if (fresh) view.set(initialView());
+    running.set({ table: request.table, processed: latest.processed, total: latest.total });
     try {
       currentRoute = await detectSaveRoute();
       route.set(currentRoute);
       await showCard();
       // Settings are read when the Batch starts (spec §8, §9).
       const [naming, subfolderFormat] = await Promise.all([loadListNaming(request.key), loadSubfolderFormat()]);
-      const batchDeps: BatchDeps = { ...deps, naming: namingFor(naming), subfolderFormat };
-      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, batchDeps, (event) => {
-        view.update((v) => reduceBatch(v, event));
-        running.set({ table: request.table, processed: latest.processed, total: latest.total });
-      });
+      const outcome = await go({ ...deps, naming: namingFor(naming), subfolderFormat }, abort.signal);
+      ended = { request, outcome };
     } finally {
       current = null;
+      proceed = null;
       running.set(null);
     }
+  }
+
+  function emit(request: BatchRequest) {
+    return (event: BatchEvent) => {
+      view.update((v) => reduceBatch(v, event));
+      running.set({ table: request.table, processed: latest.processed, total: latest.total });
+    };
+  }
+
+  function start(request: BatchRequest) {
+    return drive(request, true, (batchDeps, signal) =>
+      runBatch({ table: request.table, scope: request.scope, signal }, batchDeps, emit(request)),
+    );
+  }
+
+  /** "Coba lagi yang gagal": only while the report card of the last Batch is open (spec §10). */
+  function retry() {
+    const last = ended;
+    if (!last || !last.outcome.failures.length) return;
+    return drive(last.request, false, (batchDeps, signal) =>
+      retryFailures(last.outcome, { table: last.request.table, scope: last.request.scope, signal }, batchDeps, emit(last.request)),
+    );
   }
 
   ctx.onInvalidated(() => {
