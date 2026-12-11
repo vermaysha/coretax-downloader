@@ -2,7 +2,7 @@
 // script (isolated world), spec §2. Both sides check `event.source === window`
 // and the tag.
 
-import type { DocumentResponse } from './envelope';
+import type { CatcherProblem, DocumentResponse } from './envelope';
 import type { ListQuery } from './listQuery';
 
 /** A list response as the catcher forwards it: `TotalRecords` plus filter, sort and paging. */
@@ -22,7 +22,9 @@ export type FromCatcher =
   /** `last`: the latest response of each list before arming, so a Batch knows its starting list. */
   | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'armed'; on: boolean; id: number; last: ListMessage[] }
   | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'document'; response: DocumentResponse }
-  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'list'; list: ListMessage };
+  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'list'; list: ListMessage }
+  /** Spec §4 point 4, §6: the Batch must stop (expired session or unrecognised shape). */
+  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'problem'; problem: CatcherProblem };
 
 export function isFromCatcher(data: unknown): data is FromCatcher {
   const d = data as { tag?: unknown; from?: unknown } | null;

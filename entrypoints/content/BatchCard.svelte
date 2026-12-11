@@ -18,10 +18,32 @@
     onConfirmDownloadsWarning: () => void;
     /** "Buka folder": shows the last download in the file manager. */
     onShowFolder: () => void;
+    /** "Lanjutkan" after five failures in a row. */
+    onContinue: () => void;
+    /** "Coba lagi yang gagal". */
+    onRetry: () => void;
+    /** "Salin info untuk laporan"; resolves false when the clipboard refused. */
+    onCopyReport: () => Promise<boolean>;
   }
 
-  let { view, title, onStop, onClose, onOpenFolderPage, route, onConfirmDownloadsWarning, onShowFolder }: Props =
-    $props();
+  let {
+    view,
+    title,
+    onStop,
+    onClose,
+    onOpenFolderPage,
+    route,
+    onConfirmDownloadsWarning,
+    onShowFolder,
+    onContinue,
+    onRetry,
+    onCopyReport,
+  }: Props = $props();
+
+  let copied = $state<'' | 'ok' | 'failed'>('');
+  async function copyReport() {
+    copied = (await onCopyReport()) ? 'ok' : 'failed';
+  }
 
   const scopeLabel = (scope: BatchView['scope']) => (scope === 'all' ? 'semua hasil filter' : 'halaman ini');
   const percent = (v: BatchView) => (v.total ? Math.round((v.processed / v.total) * 100) : 0);
@@ -73,12 +95,27 @@
       <button type="button" class="primary" onclick={onOpenFolderPage}>Buka halaman folder</button>
       <button type="button" class="ghost" onclick={onStop}>Batal</button>
     </div>
-  {:else if $view.phase === 'running'}
-    <div class="row">
-      <b>{$view.processed} dari {$view.total} baris</b>
-      <span class="muted">halaman {$view.page}</span>
+  {:else if $view.phase === 'paused'}
+    <p class="fail"><b>{$view.pauseMessage}</b></p>
+    <p class="muted">Batch dijeda. Lanjutkan jika Coretax sudah normal, atau hentikan.</p>
+    <p class="counts">
+      <span class="ok">✓ {$view.counts.saved} tersimpan</span> ·
+      <span class="fail">✗ {$view.counts.failed} gagal</span>
+    </p>
+    <div class="actions">
+      <button type="button" class="primary" onclick={onContinue}>Lanjutkan</button>
+      <button type="button" class="danger" onclick={onStop}>Hentikan</button>
     </div>
-    <div class="bar"><div style:width="{percent($view)}%"></div></div>
+  {:else if $view.phase === 'running'}
+    {#if $view.retrying}
+      <div class="row"><b>Coba lagi {$view.retrying} dokumen yang gagal</b><span class="muted">halaman {$view.page}</span></div>
+    {:else}
+      <div class="row">
+        <b>{$view.processed} dari {$view.total} baris</b>
+        <span class="muted">halaman {$view.page}</span>
+      </div>
+      <div class="bar"><div style:width="{percent($view)}%"></div></div>
+    {/if}
     {#if $view.current}<p class="muted">Sedang: {$view.current}</p>{/if}
     <p class="counts">
       <span class="ok">✓ {$view.counts.saved} tersimpan</span> ·
@@ -90,6 +127,14 @@
   {:else if $view.phase === 'finished' || $view.phase === 'stopped'}
     {#if $view.phase === 'stopped'}
       <p class="fail"><b>Batch dihentikan.</b> {$view.stopReason}</p>
+      {#if $view.report}
+        <p class="muted">Laporkan di GitHub agar extension bisa diperbarui. Info yang disalin hanya berisi nama field, bukan isinya.</p>
+        <div class="actions">
+          <button type="button" class="primary" onclick={copyReport}>Salin info untuk laporan</button>
+          {#if copied === 'ok'}<span class="ok" role="status">Disalin</span>{/if}
+          {#if copied === 'failed'}<span class="fail" role="status">Gagal menyalin</span>{/if}
+        </div>
+      {/if}
     {:else}
       <p class="ok"><b>Batch selesai.</b></p>
     {/if}
@@ -120,6 +165,9 @@
       </ul>
     {/if}
     <div class="actions">
+      {#if $view.failures.length}
+        <button type="button" class="primary" onclick={onRetry}>Coba lagi yang gagal</button>
+      {/if}
       {#if $route === 'downloads' && $view.counts.saved > 0}
         <button type="button" class="primary" onclick={onShowFolder}>Buka folder</button>
       {/if}
