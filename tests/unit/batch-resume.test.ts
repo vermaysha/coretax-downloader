@@ -49,7 +49,7 @@ describe('the record of a cut Batch', () => {
     expect(record).toMatchObject({ key: KEY, scope: 'all', total: 5, folder: 'Coretax', subfolder: 'Pajak Keluaran 2026-12-11 14.30', savedAt: 1_000 });
     expect(record.guard).toEqual({
       address: 'https://coretaxdjp.pajak.go.id/e-invoice-portal/id-ID/output-tax',
-      own: '/api/list',
+      ownSource: '/api/list',
       sources: [{ source: '/api/list', query: 'q', total: 5 }],
     });
   });

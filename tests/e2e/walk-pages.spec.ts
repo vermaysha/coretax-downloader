@@ -1,4 +1,4 @@
-// Ticket 21 / spec §5, §11: a Batch over "Semua hasil filter" rewinds to page 1,
+// Spec §5, §11: a Batch over "Semua hasil filter" rewinds to page 1,
 // walks every page with next, saves each Document once, ends on the last page,
 // checks TotalRecords, and stops when the list changes under it.
 import type { Page } from '@playwright/test';

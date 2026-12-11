@@ -1,4 +1,4 @@
-// Ticket 24 / spec §8, §9, §11: naming and folder settings edited in the popup
+// Spec §8, §9, §11: naming and folder settings edited in the popup
 // drive the next Batch, survive a reload, and reset to defaults keeping the folder.
 import type { Page } from '@playwright/test';
 import { expect, openList, readPickedFolder, seedPickedFolder, test } from './fixtures';

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBatch, type BatchDeps, type CatcherProblem } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchEvent, type BatchView } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
-import { originalName } from '@/utils/naming';
+import { DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 import { settle } from '@/utils/settle';
 import { createCatcherPort } from '@/entrypoints/content/catcherPort';
 
@@ -70,6 +70,7 @@ function harness(answer: (file: string) => Answer = ok): Harness {
       write: async (req) => (h.writes.push(req.name), { ok: true, name: req.name }),
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: async () => {},
     wait: async () => {},
     openFolderPage: () => {},
@@ -105,7 +106,7 @@ describe('the Document limit', () => {
     await vi.advanceTimersByTimeAsync(1);
     await done;
     expect(h.writes).toEqual(['b.pdf']);
-    expect(view(h)).toMatchObject({ phase: 'finished', failures: [{ page: 1, row: 1, document: 1, reason: 'waktu habis' }] });
+    expect(view(h)).toMatchObject({ phase: 'finished', failures: [{ page: 1, row: 1, document: 1, pdfButtons: 1, reason: 'waktu habis' }] });
   });
 
   it('is the limit the content script waits for a Document response', async () => {
@@ -172,9 +173,17 @@ describe('five failures in a row', () => {
     expect(view(h)).toMatchObject({ phase: 'finished', counts: { saved: 1, failed: 6 } });
   });
 
+  it('finish the Batch instead of pausing when the fifth is the last Document', async () => {
+    const h = harness(() => serverError('gagal'));
+    const outcome = await start(h, table(files.slice(0, 5)));
+    expect(h.pauses).toBe(0);
+    expect(outcome.end).toBe('finished');
+    expect(view(h)).toMatchObject({ phase: 'finished', counts: { failed: 5 } });
+  });
+
   it('counts again from zero after "Lanjutkan"', async () => {
     const h = harness(() => serverError('gagal'));
-    const done = start(h, table([...files, 'f7.pdf', 'f8.pdf', 'f9.pdf', 'f10.pdf']));
+    const done = start(h, table([...files, 'f7.pdf', 'f8.pdf', 'f9.pdf', 'f10.pdf', 'f11.pdf']));
     await vi.advanceTimersByTimeAsync(10);
     expect(h.pauses).toBe(1);
     h.proceed();
@@ -182,6 +191,7 @@ describe('five failures in a row', () => {
     expect(h.pauses).toBe(2);
     expect(view(h).counts.failed).toBe(10);
     h.proceed();
+    await vi.advanceTimersByTimeAsync(10);
     await done;
   });
 
@@ -210,6 +220,8 @@ describe('five failures in a row', () => {
 
 describe('an expired session', () => {
   const session = 'Sesi Coretax berakhir. Silakan login lagi, lalu jalankan ulang.';
+  const addressChanged =
+    'Halaman berpindah atau sesi Coretax berakhir. Silakan buka lagi daftarnya (login lagi bila perlu), lalu jalankan ulang.';
 
   it('stops the Batch, keeping what was saved', async () => {
     const h = harness((f) => (f === 'b.pdf' ? { kind: 'session', detail: 'HTTP 401' } : ok(f)));
@@ -225,7 +237,7 @@ describe('an expired session', () => {
     h.deps.address = () => address;
     h.deps.writer.write = async (req) => ((address = 'https://coretaxdjp.pajak.go.id/login'), { ok: true, name: req.name });
     const outcome = await start(h, table(['a.pdf', 'b.pdf']));
-    expect(outcome).toMatchObject({ end: 'stopped', cause: 'session', reason: session });
+    expect(outcome).toMatchObject({ end: 'stopped', cause: 'session', reason: addressChanged });
   });
 });
 

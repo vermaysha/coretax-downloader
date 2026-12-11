@@ -1,6 +1,7 @@
 // Service worker (spec §2): writes files and checks folder permission. It keeps
 // no Batch state; each write stands alone.
 import { confirmFallbackWarning, createChromeDownloadsPort, showLastDownload } from '@/utils/downloadsPort';
+import { sweepExpiredRecords } from '@/utils/batchRecord';
 import { loadFolder, saveFolder } from '@/utils/folderStore';
 import type { ExtensionMessage } from '@/utils/messages';
 import { HIDE_PICKER_TEST_KEY, type SaveRoute } from '@/utils/saveRoute';
@@ -14,6 +15,11 @@ export default defineBackground(() => {
     downloads: createDownloadsWriter(createChromeDownloadsPort()),
   };
   const writerFor = (route: SaveRoute | undefined) => writers[route ?? 'folder'];
+
+  // Batch records older than 7 days go in the background, not only when read (spec §10).
+  const sweep = () => void sweepExpiredRecords().catch(() => {});
+  browser.runtime.onInstalled.addListener(sweep);
+  browser.runtime.onStartup.addListener(sweep);
 
   browser.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
     switch (message?.type) {

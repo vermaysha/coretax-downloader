@@ -109,6 +109,13 @@
         </p>
       {:else}
         <p class="muted">Tidak ada Batch berjalan di tab ini.</p>
+        {#each report.lists.filter((l) => l.resumable) as list (list.key)}
+          <p class="batch">
+            Batch sebelumnya bisa dilanjutkan ({list.resumable?.processed} dari {list.resumable?.total})
+            {#if report.lists.length > 1}<span class="muted">· <code>{list.key}</code></span>{/if}
+            <br /><span class="muted">Klik tombol "Unduh semua PDF" di daftar itu, lalu "Lanjutkan Batch sebelumnya".</span>
+          </p>
+        {/each}
       {/if}
     {:else}
       <p><b>Tidak ada Document List di halaman ini.</b></p>

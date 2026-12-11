@@ -78,17 +78,17 @@ describe('docs/release-checklist.md (spec §13, §14)', () => {
   // Every item of spec §13's manual checklist, plus §14's terms check.
   const items: [string, RegExp][] = [
     ['eBupot one-page Batch', /eBupot[^\n]*Halaman ini saja/],
-    ['e-Faktur Pajak Keluaran all filtered over ≥ 2 pages', /Pajak Keluaran[^\n]*Semua hasil filter[^\n]*2 halaman/],
+    ['e-Faktur Pajak Keluaran all filtered over ≥ 2 pages', /Pajak Keluaran[^\n]*Semua hasil filter[^\n]*2 pages/],
     ['e-Faktur Pajak Keluaran current page', /Pajak Keluaran[^\n]*Halaman ini saja/],
     ['Pajak Masukan', /Pajak Masukan/],
     ['per kolom once', /per kolom/],
     ['stop then resume', /Hentikan[^\n]*Lanjutkan/],
-    ['session expiry mid-Batch, recorded', /[Ss]esi[^\n]*(berakhir|habis)[^\n]*[Cc]atat/],
-    ['Chrome folder pick, grant, restart, still granted', /Chrome[^\n]*folder[^\n]*restart[^\n]*(masih|tetap)/],
-    ['Brave fallback and its permission request', /Brave[^\n]*Downloads[^\n]*izin/],
-    ['file count equals TotalRecords', /jumlah file[^\n]*TotalRecords/i],
-    ['Coretax/DJP terms read before publishing', /ketentuan[^\n]*(Coretax|DJP)/],
-    ['own account, downloads only', /akun sendiri/],
+    ['session expiry mid-Batch, recorded', /[Ss]ession expiry[^\n]*[Rr]ecord/],
+    ['Chrome folder pick, grant, restart, still granted', /Chrome[^\n]*folder[^\n]*restart[^\n]*still/],
+    ['Brave fallback and its permission request', /Brave[^\n]*Downloads[^\n]*permission/],
+    ['file count equals TotalRecords', /file count[^\n]*TotalRecords/i],
+    ['Coretax/DJP terms read before publishing', /terms[^\n]*(Coretax|DJP)/],
+    ['own account, downloads only', /own account/],
     ['zip loads unpacked in Chrome and Brave', /zip[^\n]*Load unpacked[^\n]*Chrome[^\n]*Brave/],
   ];
 

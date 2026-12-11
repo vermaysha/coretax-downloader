@@ -1,6 +1,5 @@
 // The Batch's event stream and the view the card renders from it (spec §11).
-// The runner only emits events; `reduceBatch` folds them into a view. Later
-// tickets add events and fields here.
+// The runner only emits events; `reduceBatch` folds them into a view.
 
 import type { BatchScope } from './batch';
 import type { WriterAccess } from './writer';
@@ -16,11 +15,11 @@ export type BatchEvent =
   | { type: 'document'; row: number; document: number }
   /** `fileName`: the server's `FileName`, kept for the duplicate rule across a resume. */
   | { type: 'saved'; row: number; document: number; name: string; fileName?: string | null }
-  /** `page` is 1-based; the failure list keeps it for "Coba lagi yang gagal". */
-  | { type: 'failed'; page: number; row: number; document: number; reason: string }
+  /** The failure list keeps it, page included, for "Coba lagi yang gagal". */
+  | ({ type: 'failed' } & BatchFailure)
   | { type: 'duplicate'; row: number; document: number; name: string }
   /** A saved Document used its original name: a "per kolom" cell was empty or its header gone (spec §8). */
-  | { type: 'name-fallback'; row: number; document: number; reason: string }
+  | ({ type: 'name-fallback' } & BatchFailure)
   | { type: 'no-document'; row: number }
   /** The Batch moved to another page (1-based). */
   | { type: 'page'; page: number }
@@ -64,19 +63,37 @@ export interface ShapeReport {
   columns: number;
 }
 
-export interface BatchFailure {
-  /** 1-based page the row was on. */
+/** Where a Document sits in the Batch: page, row and its PDF button in the row, all 1-based. */
+export interface DocumentAt {
   page: number;
   row: number;
   document: number;
+}
+
+export interface BatchFailure extends DocumentAt {
   reason: string;
+  /** PDF buttons in the row; absent in records written before it was kept. */
+  pdfButtons?: number;
+  /** The server's `FileName`, when a response arrived. */
+  fileName?: string;
+}
+
+/**
+ * A failure as the end report lists it: page, row and the server's `FileName`;
+ * the PDF button only when the row has more than one.
+ */
+export function failureLabel(f: BatchFailure): string {
+  const parts = [`Halaman ${f.page}`, `baris ${f.row}`];
+  if ((f.pdfButtons ?? 1) > 1) parts.push(`PDF ke-${f.document}`);
+  if (f.fileName) parts.push(f.fileName);
+  return parts.join(' · ');
 }
 
 /** What identifies the list a Batch walked (spec §5, §10 guard). */
 export interface ListGuard {
   address: string;
-  /** Source of the Batch's own page moves, if any. */
-  own: string | null;
+  /** Path of the list request that answered the Batch's own page moves, if any. */
+  ownSource: string | null;
   sources: { source: string; query: string | null; total: number }[];
 }
 
@@ -201,16 +218,16 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
         counts: { ...counts, saved: counts.saved + 1 },
         savedFileNames: event.fileName && !view.savedFileNames.includes(event.fileName) ? [...view.savedFileNames, event.fileName] : view.savedFileNames,
       };
-    case 'failed':
-      return {
-        ...view,
-        counts: { ...counts, failed: counts.failed + 1 },
-        failures: [...view.failures, { page: event.page, row: event.row, document: event.document, reason: event.reason }],
-      };
+    case 'failed': {
+      const { type: _type, ...failure } = event;
+      return { ...view, counts: { ...counts, failed: counts.failed + 1 }, failures: [...view.failures, failure] };
+    }
     case 'duplicate':
       return { ...view, counts: { ...counts, duplicate: counts.duplicate + 1 } };
-    case 'name-fallback':
-      return { ...view, nameFallbacks: [...view.nameFallbacks, { page: view.page, row: event.row, document: event.document, reason: event.reason }] };
+    case 'name-fallback': {
+      const { type: _type, ...fallback } = event;
+      return { ...view, nameFallbacks: [...view.nameFallbacks, fallback] };
+    }
     case 'no-document':
       return { ...view, counts: { ...counts, noDocument: counts.noDocument + 1 } };
     case 'page':

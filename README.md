@@ -60,9 +60,9 @@ Bila Anda ingin memilih folder seperti di Chrome, Anda bisa mencoba menyalakan `
 3. Klik **⬇ Unduh semua PDF** di toolbar tabel, pilih cakupan, lalu **Mulai**.
 4. Pada Batch pertama, pilih folder tujuan di tab yang terbuka. Pilih subfolder, misalnya `Documents/Coretax`; browser tidak mengizinkan folder seperti Documents atau Downloads itu sendiri. Saat browser bertanya, pilih izin untuk setiap kunjungan (*Allow on every visit*) agar tidak ditanya lagi.
 5. Selama Batch berjalan, jangan ubah filter atau halaman tabel. Kartu di kanan bawah menampilkan kemajuan, dan **Hentikan** menghentikan Batch.
-6. Di akhir, kartu menampilkan laporan: jumlah tersimpan, baris tanpa dokumen, duplikat, dan daftar yang gagal dengan tombol **Coba lagi yang gagal**.
+6. Di akhir, kartu menampilkan laporan: jumlah tersimpan, baris tanpa dokumen, duplikat, dan daftar yang gagal (halaman, baris, dan nama file dari Coretax bila ada) dengan tombol **Coba lagi yang gagal**.
 
-Bila Batch terputus, buka lagi daftar yang sama dengan filter yang sama: tombol menawarkan **Lanjutkan Batch sebelumnya** atau **Mulai baru**.
+Bila Batch terputus, buka lagi daftar yang sama dengan filter yang sama: tombol menawarkan **Lanjutkan Batch sebelumnya** atau **Mulai baru**. Popup extension juga memberi tahu bila daftar di tab itu punya Batch yang bisa dilanjutkan. Catatan Batch yang lebih tua dari 7 hari dihapus.
 
 ## Privasi
 

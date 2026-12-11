@@ -21,3 +21,7 @@ Coretax delivers a Document as base64 inside a JSON response when the row's PDF 
 Evidence and the full decision are in `.scratch/pdf-batch-downloader/issues/01-observe-the-live-portal.md` and `03-how-a-document-is-fetched.md`.
 
 Superseded in part by [ADR 0002](0002-save-into-a-folder-the-user-picks.md): the extension saves into a folder the user picks, and uses `chrome.downloads` only as a fallback.
+
+## Amendment (2026-12-11)
+
+The catcher also keeps, in page memory only, the latest `TotalRecords` and list request parameters (filter, sort, page size, first row) of each list on the page, and answers the content script's `peek` with them outside a Batch. The content script needs them to know a list's total when a Batch starts without a fresh list request, and to check a Batch record's guard before offering "Lanjutkan Batch sebelumnya" (spec §5, §10). Nothing of this is stored: it lives as long as the page does. Approved by the human on 2026-12-11.

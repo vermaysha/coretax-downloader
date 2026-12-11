@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-// Prototypes under .scratch/ are throwaway (ticket 18): shipped code and tests never import them.
+// Prototypes under .scratch/ are throwaway: shipped code and tests never import them.
 const ROOT = path.resolve(__dirname, '../..');
 const SKIP = new Set(['node_modules', '.output', '.wxt', '.scratch', '.git', '.implement-notes', 'test-results', 'playwright-report', '.claude']);
 const CODE = /\.(ts|js|mjs|cjs|svelte|html)$/;

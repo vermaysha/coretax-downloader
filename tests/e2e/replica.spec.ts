@@ -1,5 +1,5 @@
-// Checks that the replica behaves like the live portal observations (issue 01),
-// so later tickets can rely on it. No Batch is involved here.
+// Checks that the replica behaves like the live portal observations, so the
+// Batch tests can rely on it. No Batch is involved here.
 import { test, expect, openList } from './fixtures';
 
 const rowPdfButtons = (page: import('@playwright/test').Page) =>

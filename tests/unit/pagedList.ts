@@ -4,7 +4,7 @@ import type { BatchDeps, ListSeen } from '@/utils/batchRunner';
 import type { BatchEvent } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
 import type { WriteRequest } from '@/utils/writer';
-import { originalName } from '@/utils/naming';
+import { DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 
 export type Rows = (string | null)[][];
 
@@ -111,6 +111,7 @@ export function harness(pages: Rows[], options: { startPage?: number; totalRecor
       },
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: async () => {},
     wait: async () => {},
     openFolderPage: () => {},

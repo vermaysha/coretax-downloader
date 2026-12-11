@@ -5,10 +5,10 @@
 // seams (the page's XHR and the service worker).
 import { describe, it, expect } from 'vitest';
 import { runBatch, type BatchDeps } from '@/utils/batchRunner';
-import { initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
+import { failureLabel, initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
 import type { WriteRequest, WriterAccess } from '@/utils/writer';
-import { columnNaming, originalName } from '@/utils/naming';
+import { columnNaming, DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 
 /** A Document List: each row lists its PDF buttons as file names, `null` = disabled. */
 function table(rows: (string | null)[][]): HTMLTableElement {
@@ -67,6 +67,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
       },
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: async () => {},
     wait: async () => {},
     openFolderPage: () => void h.folderPagesOpened++,
@@ -114,7 +115,7 @@ describe('runBatch on the current page', () => {
     h.deps.naming = columnNaming({ columns: ['Nomor', 'NPWP'], separator: '_' });
     const view = await run(h, table([['FK_1.pdf']]));
     expect(h.writes.map((w) => w.name)).toEqual(['FK_1.pdf']);
-    expect(view.nameFallbacks).toEqual([{ page: 1, row: 1, document: 1, reason: 'kolom "NPWP" tidak ada lagi' }]);
+    expect(view.nameFallbacks).toEqual([{ page: 1, row: 1, document: 1, pdfButtons: 1, fileName: 'FK_1.pdf', reason: 'kolom "NPWP" tidak ada lagi' }]);
   });
 
   it('holds the catcher armed only during the Batch', async () => {
@@ -141,7 +142,17 @@ describe('runBatch on the current page', () => {
 
     expect(h.writes.map((w) => w.name)).toEqual(['good.pdf']);
     expect(view.counts).toMatchObject({ saved: 1, failed: 1 });
-    expect(view.failures).toEqual([{ page: 1, row: 1, document: 1, reason: 'Dokumen tidak tersedia' }]);
+    expect(view.failures).toEqual([{ page: 1, row: 1, document: 1, pdfButtons: 1, reason: 'Dokumen tidak tersedia' }]);
+  });
+
+  it("keeps the server's FileName with a failure when a response arrived, and the row's PDF button count", async () => {
+    const h = harness({
+      respond: (file) => (file === 'bad.pdf' ? { kind: 'document', ok: false, fileName: 'FK-7.pdf', content: null, message: null } : null),
+    });
+    const view = await run(h, table([['a.pdf', 'bad.pdf']]));
+    expect(view.failures).toEqual([
+      { page: 1, row: 1, document: 2, pdfButtons: 2, fileName: 'FK-7.pdf', reason: 'Coretax tidak mengirim dokumen' },
+    ]);
   });
 
   it('skips a Document whose FileName was already saved in this Batch', async () => {
@@ -197,5 +208,16 @@ describe('runBatch without folder access', () => {
     const view = await run(h, table([['a.pdf']]), controller.signal);
     expect(h.armed).toEqual([]);
     expect(view.phase).toBe('stopped');
+  });
+});
+
+describe('failureLabel (end report)', () => {
+  it('names page, row and the server FileName', () => {
+    expect(failureLabel({ page: 2, row: 3, document: 1, pdfButtons: 1, fileName: 'FK-7.pdf', reason: 'x' })).toBe('Halaman 2 · baris 3 · FK-7.pdf');
+  });
+
+  it('names the PDF button only when the row has more than one', () => {
+    expect(failureLabel({ page: 1, row: 4, document: 2, pdfButtons: 2, reason: 'waktu habis' })).toBe('Halaman 1 · baris 4 · PDF ke-2');
+    expect(failureLabel({ page: 1, row: 4, document: 1, reason: 'waktu habis' })).toBe('Halaman 1 · baris 4');
   });
 });

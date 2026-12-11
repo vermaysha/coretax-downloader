@@ -2,7 +2,7 @@
   // The Batch card, bottom-right (spec §11, variant A): access states,
   // progress, and the end report. Renders a BatchView; holds no Batch logic.
   import type { Readable } from 'svelte/store';
-  import type { BatchView } from '@/utils/batchState';
+  import { failureLabel, type BatchView } from '@/utils/batchState';
   import type { SaveRoute } from '@/utils/saveRoute';
 
   interface Props {
@@ -152,7 +152,7 @@
       <p class="fail"><b>{$view.failures.length} gagal:</b></p>
       <ul>
         {#each $view.failures as f (`${f.page}-${f.row}-${f.document}`)}
-          <li>{#if $view.scope === 'all'}Halaman {f.page} · baris{:else}Baris{/if} {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+          <li><span>{failureLabel(f)}</span><br /><span class="muted">{f.reason}</span></li>
         {/each}
       </ul>
     {/if}
@@ -160,7 +160,7 @@
       <p class="warn"><b>{$view.nameFallbacks.length} file memakai nama asli</b> karena kolom nama tidak terbaca:</p>
       <ul>
         {#each $view.nameFallbacks as f (`${f.page}-${f.row}-${f.document}`)}
-          <li>{#if $view.scope === 'all'}Halaman {f.page} · baris{:else}Baris{/if} {f.row} · dokumen {f.document}<br /><span class="muted">{f.reason}</span></li>
+          <li><span>{failureLabel(f)}</span><br /><span class="muted">{f.reason}</span></li>
         {/each}
       </ul>
     {/if}

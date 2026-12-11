@@ -1,32 +1,32 @@
-# Daftar periksa rilis
+# Release checklist
 
-Dijalankan oleh maintainer sebelum menerbitkan draft GitHub Release (spec §13, §14). Salin hasilnya ke catatan rilis. Pakai akun sendiri di Coretax asli, dan hanya unduh dokumen (jangan ubah, batalkan, atau buat dokumen apa pun).
+Run by the maintainer before publishing the GitHub Release draft (spec §13, §14). Copy the results into the release notes. Use your own account on the real Coretax, and only download Documents (do not change, cancel or create any document).
 
-Versi: `vX.Y.Z` · Tanggal: · Browser dan versi:
+Version: `vX.Y.Z` · Date: · Browser and version:
 
-## Sebelum rilis publik pertama (v0.x termasuk)
+## Before the first public release (v0.x included)
 
-- [ ] Baca ketentuan penggunaan Coretax dan DJP tentang otomasi dan alat pihak ketiga. Bila dilarang, tunda penerbitan. Catatan:
+- [ ] Read the terms of use of Coretax and DJP on automation and third-party tools. If they forbid it, hold the release. Notes:
 
-## Paket
+## Package
 
-- [ ] File zip dari draft rilis, diekstrak, bisa dipasang dengan Load unpacked di Chrome dan di Brave tanpa galat di `chrome://extensions` / `brave://extensions`.
-- [ ] Ikon dan nama "Unduh PDF Massal untuk Coretax" tampil; popup menampilkan kalimat bukan-afiliasi di bawah.
+- [ ] The zip from the release draft, extracted, installs with Load unpacked in Chrome and in Brave with no errors on `chrome://extensions` / `brave://extensions`.
+- [ ] The icon and the name "Unduh PDF Massal untuk Coretax" show; the popup shows the non-affiliation sentence at the bottom.
 
-## Di Coretax asli (akun sendiri, hanya mengunduh)
+## On the real Coretax (own account, downloads only)
 
-- [ ] eBupot: Batch "Halaman ini saja" di satu halaman. Jumlah tersimpan:
-- [ ] e-Faktur Pajak Keluaran: Batch "Semua hasil filter" atas filter yang hasilnya minimal 2 halaman. Jumlah tersimpan:
-- [ ] e-Faktur Pajak Keluaran: Batch "Halaman ini saja". Jumlah tersimpan:
-- [ ] e-Faktur Pajak Masukan: satu Batch. Jumlah tersimpan:
-- [ ] Nama "per kolom" sekali: pilih kolom, cek pratinjau, cek nama file hasil.
-- [ ] Hentikan Batch di tengah, buka lagi daftar yang sama, Lanjutkan Batch sebelumnya: tidak ada file yang hilang atau ganda.
-- [ ] Sesi berakhir di tengah Batch (biarkan sesi habis atau logout di tab lain): catat apa yang dilakukan Coretax (status HTTP, halaman login, respons) dan apa yang ditampilkan extension. Catatan:
-- [ ] Chrome: pilih folder, beri izin untuk setiap kunjungan (*Allow on every visit*), restart browser, jalankan Batch: akses folder masih ada tanpa ditanya lagi.
-- [ ] Brave tanpa flag `file-system-access-api`: Batch memakai jalur Downloads, meminta izin `downloads`, menampilkan peringatan sekali, dan file masuk ke `Downloads/Coretax/<subfolder>`.
-- [ ] Jumlah file di subfolder sama dengan `TotalRecords` (dikurangi baris tanpa dokumen dan duplikat yang dilaporkan) untuk Batch "Semua hasil filter".
+- [ ] eBupot: a "Halaman ini saja" Batch on one page. Files saved:
+- [ ] e-Faktur Pajak Keluaran: a "Semua hasil filter" Batch over a filter whose results span at least 2 pages. Files saved:
+- [ ] e-Faktur Pajak Keluaran: a "Halaman ini saja" Batch. Files saved:
+- [ ] e-Faktur Pajak Masukan: one Batch. Files saved:
+- [ ] Naming "per kolom" once: pick columns, check the preview, check the saved file names.
+- [ ] "Hentikan" a Batch midway, open the same list again, then "Lanjutkan Batch sebelumnya": no file missing or saved twice.
+- [ ] Session expiry during a Batch (let the session run out or log out in another tab): record what Coretax does (HTTP status, login page, response) and what the extension shows. Notes:
+- [ ] Chrome: pick a folder, grant "Allow on every visit", restart the browser, run a Batch: folder access is still granted without asking again.
+- [ ] Brave without the `file-system-access-api` flag: the Batch uses the Downloads route, asks for the `downloads` permission, shows the warning once, and files land in `Downloads/Coretax/<subfolder>`.
+- [ ] For a "Semua hasil filter" Batch, the file count in the subfolder equals `TotalRecords` (minus the rows without a Document and the duplicates reported).
 
-## Setelah itu
+## Afterwards
 
-- [ ] Hasil di atas disalin ke catatan rilis.
-- [ ] Draft rilis diterbitkan secara manual.
+- [ ] The results above are copied into the release notes.
+- [ ] The release draft is published by hand.

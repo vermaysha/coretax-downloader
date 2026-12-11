@@ -6,6 +6,8 @@
 // The window side detects which one applies (`saveRoute.ts`) and names it in
 // every message; the service worker picks the writer per message.
 
+import { errorMessage } from './errors';
+import type { PermissionedHandle } from './folderStore';
 import { freeName } from './naming';
 
 /** Whether a Batch may start writing (checked at the start of every Batch). */
@@ -36,11 +38,6 @@ export interface DocumentWriter {
   write(request: WriteRequest): Promise<WriteResult>;
 }
 
-/** The File System Access permission methods Chrome has and TS's DOM lib lacks. */
-interface PermissionedHandle {
-  queryPermission(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
-}
-
 /** Writes into the folder the user picked; `getRoot` loads its handle (IndexedDB). */
 export function createFolderWriter(getRoot: () => Promise<FileSystemDirectoryHandle | null>): DocumentWriter {
   async function access(): Promise<WriterAccess> {
@@ -65,7 +62,7 @@ export function createFolderWriter(getRoot: () => Promise<FileSystemDirectoryHan
       await writable.close();
       return { ok: true, name: finalName };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      return { ok: false, error: errorMessage(error) };
     }
   }
 
@@ -121,7 +118,7 @@ export function createDownloadsWriter(port: DownloadsPort): DocumentWriter {
         await port.revokeUrl(url).catch(() => {});
       }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      return { ok: false, error: errorMessage(error) };
     }
   }
 

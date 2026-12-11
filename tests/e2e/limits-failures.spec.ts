@@ -1,4 +1,4 @@
-// Ticket 22 / spec §4 point 4, §6, §11: failed Documents land in the failure
+// Spec §4 point 4, §6, §11: failed Documents land in the failure
 // list and the Batch goes on; five in a row pause it; HTTP 401 stops it with the
 // session message; a response that is not the envelope stops it loudly, and the
 // copied info holds field names but no values. "Coba lagi yang gagal" fetches
@@ -53,6 +53,9 @@ for (const kind of ['efaktur', 'ebupot'] as const) {
       await expect(card(page).getByText('2 gagal:')).toBeVisible();
       await expect(card(page).getByText('Dokumen sedang diproses')).toBeVisible();
       await expect(card(page).getByText('Coretax tidak mengirim dokumen')).toBeVisible();
+      // Page and row, plus the server's FileName when a response arrived; no button index for one-PDF rows.
+      await expect(card(page).getByText('Halaman 1 · baris 1', { exact: true })).toBeVisible();
+      await expect(card(page).getByText(`Halaman 1 · baris 3 · ${fileOf(kind, 3)}`)).toBeVisible();
 
       const before = await readPickedFolder(sw);
       const [subfolder] = Object.keys(before);

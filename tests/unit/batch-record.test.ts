@@ -7,11 +7,14 @@ import {
   deleteBatchRecord,
   loadBatchRecord,
   RECORD_MAX_AGE_MS,
+  recordAfterRetry,
   resumeOffer,
   saveBatchRecord,
+  sweepExpiredRecords,
   type BatchRecord,
 } from '@/utils/batchRecord';
 import { resetSettings } from '@/utils/settings';
+import { initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
 import type { ListSeen } from '@/utils/batchRunner';
 
 const KEY = 'e-invoice-portal/output-tax#1';
@@ -24,7 +27,7 @@ function record(overrides: Partial<BatchRecord> = {}): BatchRecord {
   return {
     key: KEY,
     scope: 'all',
-    guard: { address: ADDRESS, own: '/api/list', sources: [{ source: '/api/list', query: QUERY, total: 37 }] },
+    guard: { address: ADDRESS, ownSource: '/api/list', sources: [{ source: '/api/list', query: QUERY, total: 37 }] },
     progress: {
       page: 2,
       row: 2,
@@ -79,7 +82,7 @@ describe('resume guard', () => {
     const r = record({
       guard: {
         address: ADDRESS,
-        own: '/api/list',
+        ownSource: '/api/list',
         sources: [
           { source: '/api/list', query: QUERY, total: 37 },
           { source: '/api/other', query: 'x', total: 3 },
@@ -121,6 +124,16 @@ describe('Batch record storage', () => {
     expect(await browser.storage.local.get(`batch:${KEY}`)).toEqual({});
   });
 
+  it('is swept with every other record older than 7 days, leaving fresh records and other keys', async () => {
+    const other = 'e-invoice-portal/output-tax#2';
+    await saveBatchRecord(record());
+    await saveBatchRecord(record({ key: other, savedAt: T0 + 3 * DAY }));
+    await browser.storage.local.set({ unrelated: 1 });
+    await sweepExpiredRecords(T0 + RECORD_MAX_AGE_MS + 1);
+    const left = await browser.storage.local.get(null);
+    expect(Object.keys(left).sort()).toEqual([`batch:${other}`, 'unrelated']);
+  });
+
   it('ignores a record of another version', async () => {
     await browser.storage.local.set({ [`batch:${KEY}`]: { ...record(), v: 2 } });
     expect(await loadBatchRecord(KEY, T0)).toBeNull();
@@ -130,5 +143,39 @@ describe('Batch record storage', () => {
     await saveBatchRecord(record());
     await resetSettings();
     expect(await loadBatchRecord(KEY, T0)).toBeNull();
+  });
+});
+
+describe('"Coba lagi yang gagal" on a recorded Batch', () => {
+  it('takes counts, failures and saved FileNames from the retry, keeping where the Batch stopped', () => {
+    // The ended Batch's view, as the card shows it when the retry starts.
+    const ended = record();
+    const before = reduceBatch(initialView(), {
+      type: 'started',
+      scope: 'all',
+      total: 37,
+      page: 2,
+      folder: 'Picked',
+      subfolder: ended.subfolder,
+      carried: ended.progress,
+    });
+    const retried = (
+      [
+        { type: 'retrying', count: 1 },
+        { type: 'page', page: 1 },
+        { type: 'saved', row: 4, document: 1, name: 'd.pdf', fileName: 'd.pdf' },
+        { type: 'finished' },
+      ] as BatchEvent[]
+    ).reduce(reduceBatch, before);
+
+    const updated = recordAfterRetry(ended, retried, T0 + DAY);
+    expect(updated.progress).toEqual({
+      ...ended.progress,
+      counts: { saved: 12, failed: 0, noDocument: 0, duplicate: 0 },
+      failures: [],
+      savedFileNames: ['a.pdf', 'd.pdf'],
+    });
+    expect(updated.savedAt).toBe(T0 + DAY);
+    expect(updated.guard).toEqual(ended.guard);
   });
 });
