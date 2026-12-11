@@ -1,21 +1,26 @@
 // Drives one Batch (spec §4–§7). Runs in the content script, but takes every
 // side effect as a dependency so it can be tested and extended:
 //   - scope "all" walks every page with the paginator (ticket 21),
-//   - ticket 22 adds limits, pause and expired-session stops around `fetchDocument`,
+//   - limits, the pause after failures in a row, and the stops on an expired
+//     session or an unrecognised response (spec §6, ticket 22),
 //   - ticket 23 swaps the writer behind `deps.writer` (service worker side),
 //   - ticket 25 starts from a recorded (page, row) and carries counts.
 
 import type { BatchScope } from './batch';
-import type { BatchEvent } from './batchState';
+import type { BatchEvent, BatchFailure, ShapeReport, StopCause } from './batchState';
 import { isPdfButton } from './documentList';
-import type { DocumentResponse } from './envelope';
+import type { CatcherProblem, DocumentResponse } from './envelope';
 import { batchSubfolder, type NamingFn } from './naming';
 import type { DocumentWriter } from './writer';
 
 /** Spec §6: a Document that does not answer within 30 s fails with "waktu habis". */
 export const DOCUMENT_LIMIT_MS = 30_000;
+/** Spec §6: this many failed Documents in a row pause the Batch. */
+export const FAILURES_BEFORE_PAUSE = 5;
 /** How often the card re-checks folder access while it waits for the folder page. */
 export const ACCESS_POLL_MS = 1_000;
+
+export type { CatcherProblem };
 
 export interface CatcherPort {
   /** Hold back the page's own save and forward Document responses. */
@@ -28,6 +33,8 @@ export interface CatcherPort {
    * `arm` also returns the list response seen just before the Batch, if any.
    */
   takeLists(): ListSeen[];
+  /** Resolves with the first problem seen since `arm`; stays pending while there is none. */
+  problem(): Promise<CatcherProblem>;
 }
 
 /** One list response: its `TotalRecords` and the request's filter, sort and paging. */
@@ -56,7 +63,37 @@ export interface BatchDeps {
   subfolderFormat?: string;
   /** The tab's address; a change stops the Batch (spec §5). */
   address(): string;
+  /** Spec §6 pause: resolves on "Lanjutkan". "Hentikan" aborts `BatchRun.signal` instead. */
+  askToContinue(): Promise<void>;
 }
+
+/**
+ * How a Batch ended, as plain data: the end report's retry and a Batch record
+ * (spec §10) both start from it.
+ */
+export interface BatchOutcome {
+  end: 'finished' | 'stopped';
+  /** Set when `end` is 'stopped'. */
+  cause?: StopCause;
+  reason?: string;
+  scope: BatchScope;
+  folder: string;
+  subfolder: string;
+  failures: BatchFailure[];
+  /** `FileName`s saved, for the duplicate rule. */
+  savedFileNames: string[];
+  /** The list the Batch walked; null when it never started. */
+  guard: ListGuard | null;
+}
+
+/** What identifies the list a Batch walked (spec §5, §10 guard). */
+export interface ListGuard {
+  address: string;
+  /** Source of the Batch's own page moves, if any. */
+  own: string | null;
+  sources: { source: string; query: string | null; total: number }[];
+}
+
 
 export interface BatchRun {
   table: HTMLTableElement;
@@ -66,23 +103,38 @@ export interface BatchRun {
 }
 
 const STOPPED_BY_USER = 'Dihentikan oleh Anda. File yang sudah tersimpan tetap ada.';
+const SESSION_ENDED = 'Sesi Coretax berakhir. Silakan login lagi, lalu jalankan ulang.';
+const CORETAX_CHANGED = 'Coretax berubah; extension perlu diperbarui';
+const PAGE_TIMEOUT = 'Halaman tidak selesai dimuat';
+
+/** Ends a Batch with a known cause; caught in `runBatch` / `retryFailures`. */
+class BatchStop extends Error {
+  constructor(
+    readonly stopCause: StopCause,
+    message: string,
+    readonly report?: ShapeReport,
+  ) {
+    super(message);
+  }
+}
 
 /** Runs one Batch to its end, reporting every step through `emit`. Never throws. */
-export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: BatchEvent) => void): Promise<void> {
+export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: BatchEvent) => void): Promise<BatchOutcome> {
   emit({ type: 'checking', scope: run.scope });
+  const outcome: BatchOutcome = { end: 'stopped', scope: run.scope, folder: '', subfolder: '', failures: [], savedFileNames: [], guard: null };
 
   const folder = await waitForAccess(run, deps, emit);
-  if (folder === null) return emit({ type: 'stopped', reason: STOPPED_BY_USER });
+  if (folder === null) return stop(outcome, emit, new BatchStop('user', STOPPED_BY_USER));
 
   const subfolder = batchSubfolder({ title: deps.pageTitle(), at: deps.now(), format: deps.subfolderFormat });
-  const ctx: RowContext = { run, deps, emit, subfolder, savedFileNames: new Set(), watch: new ListWatch(deps), page: 1 };
+  Object.assign(outcome, { folder, subfolder });
+  const ctx = context(run, deps, emit, outcome, new ListWatch(deps, run.table));
   await deps.catcher.arm();
   try {
-    await deps.settle(run.table);
-    ctx.watch.check();
+    await settled(ctx);
     if (run.scope === 'all') await rewind(ctx);
     ctx.page = currentPage(run.table);
-    ctx.watch.expectPage(run.table, ctx.page);
+    ctx.watch.expectPage(ctx.page);
 
     let processed = 0;
     let total = estimateTotal(ctx, processed);
@@ -91,7 +143,7 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
     for (;;) {
       const rows = dataRows(run.table).length;
       for (let row = 0; row < rows; row++) {
-        if (run.signal.aborted) return emit({ type: 'stopped', reason: STOPPED_BY_USER });
+        if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
         await fetchRow(row, ctx);
         emit({ type: 'row-done', row: row + 1 });
         processed++;
@@ -99,7 +151,7 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
         if (next !== total) emit({ type: 'total', total: (total = next) });
       }
       if (run.scope !== 'all' || !(await turnPage(ctx, 'next'))) break;
-      if (run.signal.aborted) return emit({ type: 'stopped', reason: STOPPED_BY_USER });
+      if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
       emit({ type: 'page', page: ctx.page });
       const next = estimateTotal(ctx, processed);
       if (next !== total) emit({ type: 'total', total: (total = next) });
@@ -109,12 +161,127 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
     if (run.scope === 'all' && reported !== null && reported !== processed) {
       emit({ type: 'mismatch', totalRecords: reported, processed });
     }
-    emit({ type: 'finished' });
+    return finish(outcome, emit);
   } catch (error) {
-    emit({ type: 'stopped', reason: error instanceof Error ? error.message : String(error) });
+    return stop(outcome, emit, error);
   } finally {
+    outcome.guard = ctx.watch.guard();
     await deps.catcher.disarm();
   }
+}
+
+/**
+ * "Coba lagi yang gagal" (spec §11): fetches only the Documents in
+ * `previous.failures` again, by (page, row, Document), into the same
+ * subfolder. Stops like a Batch if the list is no longer the one walked.
+ */
+export async function retryFailures(
+  previous: BatchOutcome,
+  run: BatchRun,
+  deps: BatchDeps,
+  emit: (event: BatchEvent) => void,
+): Promise<BatchOutcome> {
+  const failures = [...previous.failures].sort((a, b) => a.page - b.page || a.row - b.row || a.document - b.document);
+  const outcome: BatchOutcome = { ...previous, end: 'stopped', cause: undefined, reason: undefined, failures: [], savedFileNames: [...previous.savedFileNames] };
+
+  const folder = await waitForAccess(run, deps, emit);
+  if (folder === null) return stop(outcome, emit, new BatchStop('user', STOPPED_BY_USER));
+  emit({ type: 'retrying', count: failures.length });
+
+  const watch = new ListWatch(deps, run.table, previous.guard);
+  const ctx = context(run, deps, emit, outcome, watch);
+  await deps.catcher.arm();
+  try {
+    await settled(ctx);
+    ctx.page = currentPage(run.table);
+    ctx.watch.expectPage(ctx.page);
+    for (const failure of failures) {
+      if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
+      // "Halaman ini saja" never touches the paginator (spec §5).
+      if (failure.page !== ctx.page && run.scope !== 'all') throw new BatchStop('list-changed', LIST_CHANGED);
+      while (ctx.page !== failure.page) {
+        if (!(await turnPage(ctx, ctx.page < failure.page ? 'next' : 'prev'))) throw new BatchStop('list-changed', LIST_CHANGED);
+        emit({ type: 'page', page: ctx.page });
+      }
+      await fetchDocument(failure.row - 1, failure.document - 1, ctx);
+    }
+    return finish(outcome, emit);
+  } catch (error) {
+    return stop(outcome, emit, error);
+  } finally {
+    outcome.guard = ctx.watch.guard();
+    await deps.catcher.disarm();
+  }
+}
+
+function context(run: BatchRun, deps: BatchDeps, emit: (event: BatchEvent) => void, outcome: BatchOutcome, watch: ListWatch): RowContext {
+  const savedFileNames = new Set(outcome.savedFileNames);
+  return {
+    run,
+    deps,
+    outcome,
+    watch,
+    subfolder: outcome.subfolder,
+    savedFileNames,
+    page: 1,
+    failuresInRow: 0,
+    emit(event) {
+      if (event.type === 'failed') outcome.failures.push({ page: event.page, row: event.row, document: event.document, reason: event.reason });
+      if (event.type === 'saved') outcome.savedFileNames = [...savedFileNames];
+      emit(event);
+    },
+  };
+}
+
+function finish(outcome: BatchOutcome, emit: (event: BatchEvent) => void): BatchOutcome {
+  outcome.end = 'finished';
+  emit({ type: 'finished' });
+  return outcome;
+}
+
+function stop(outcome: BatchOutcome, emit: (event: BatchEvent) => void, error: unknown): BatchOutcome {
+  const known =
+    error instanceof BatchStop
+      ? error
+      : error instanceof Error && error.message === PAGE_TIMEOUT
+        ? new BatchStop('page-timeout', PAGE_TIMEOUT)
+        : new BatchStop('error', error instanceof Error ? error.message : String(error));
+  Object.assign(outcome, { end: 'stopped', cause: known.stopCause, reason: known.message });
+  emit({ type: 'stopped', cause: known.stopCause, reason: known.message, ...(known.report ? { report: known.report } : {}) });
+  return outcome;
+}
+
+/** Waits for the list to settle (spec §6), unless the catcher reports a problem first. */
+async function settled(ctx: RowContext) {
+  const { deps, run } = ctx;
+  const settling = deps.settle(run.table);
+  settling.catch(() => {}); // a later page-limit rejection after a problem won is not news
+  const problem = await Promise.race([settling.then(() => null), deps.catcher.problem()]);
+  if (problem) throw problemStop(problem, ctx);
+  ctx.watch.check();
+}
+
+function problemStop(problem: CatcherProblem, ctx: RowContext): BatchStop {
+  if (problem.kind === 'session') return new BatchStop('session', SESSION_ENDED);
+  return new BatchStop('unrecognised', CORETAX_CHANGED, {
+    path: pathOf(ctx.deps.address()),
+    fields: problem.fields,
+    columns: columnCount(ctx.run.table),
+  });
+}
+
+function pathOf(address: string): string {
+  try {
+    return new URL(address).pathname;
+  } catch {
+    return address.split(/[?#]/)[0] ?? '';
+  }
+}
+
+function columnCount(table: HTMLTableElement): number {
+  const row = table.querySelector('thead > tr') ?? dataRows(table)[0];
+  const cells = row ? [...row.querySelectorAll<HTMLTableCellElement>(':scope > th, :scope > td')] : [];
+  return cells.reduce((n, cell) => n + (cell.colSpan || 1), 0);
 }
 
 /**
@@ -139,40 +306,63 @@ async function rewind(ctx: RowContext) {
  * Returns false when the button is missing or disabled (first or last page).
  */
 async function turnPage(ctx: RowContext, direction: 'prev' | 'next'): Promise<boolean> {
-  const { run, deps, watch } = ctx;
-  await deps.settle(run.table);
-  watch.check();
+  const { run, watch } = ctx;
+  await settled(ctx);
   const button = paginatorButton(run.table, direction);
   if (!button) return false;
   const from = currentPage(run.table);
   const to = direction === 'next' ? from + 1 : from - 1;
+  watch.moving = true;
   button.click();
-  await deps.settle(run.table);
-  watch.check({ moving: true });
-  if (currentPage(run.table) !== to) throw new Error(LIST_CHANGED);
+  try {
+    await settled(ctx);
+  } finally {
+    watch.moving = false;
+  }
+  if (currentPage(run.table) !== to) throw new BatchStop('list-changed', LIST_CHANGED);
   ctx.page = to;
-  watch.expectPage(run.table, to);
+  watch.expectPage(to);
   return true;
 }
 
 const LIST_CHANGED = 'Daftar berubah selama Batch (filter, urutan atau halaman diubah). File yang sudah tersimpan tetap ada.';
-const ADDRESS_CHANGED = 'Alamat halaman berubah selama Batch. File yang sudah tersimpan tetap ada.';
 
 /**
  * Spec §5 "stop if the list changes under the Batch": every list response must
  * keep the filter and sort the Batch started with, and the page it is on, except
- * across the Batch's own page moves. The page address must not change either.
+ * across the Batch's own page moves. The page address must not change and the
+ * table must stay in the page: either means the tab left the Document List
+ * (spec §6, expired session).
  */
 class ListWatch {
   /** Filter/sort and first row of each list source, as the Batch knows them. */
   private readonly sources = new Map<string, { query: string | null; first: number | null; total: number }>();
   /** The source that answered the Batch's own page moves: this Batch's list. */
   private own: string | null = null;
-  private page: { table: HTMLTableElement; page: number } | null = null;
+  private page: number | null = null;
   private readonly address: string;
+  /** True while the Batch's own page move is settling: a new First is expected. */
+  moving = false;
 
-  constructor(private readonly deps: BatchDeps) {
-    this.address = deps.address();
+  /** `guard` restores the list an earlier Batch walked; its First is learned again. */
+  constructor(
+    private readonly deps: BatchDeps,
+    private readonly table: HTMLTableElement,
+    guard: ListGuard | null = null,
+  ) {
+    this.address = guard?.address ?? deps.address();
+    if (guard) {
+      this.own = guard.own;
+      for (const s of guard.sources) this.sources.set(s.source, { query: s.query, first: null, total: s.total });
+    }
+  }
+
+  guard(): ListGuard {
+    return {
+      address: this.address,
+      own: this.own,
+      sources: [...this.sources].map(([source, { query, total }]) => ({ source, query, total })),
+    };
   }
 
   /**
@@ -184,13 +374,14 @@ class ListWatch {
     return this.sources.size === 1 ? [...this.sources.values()][0]!.total : null;
   }
 
-  expectPage(table: HTMLTableElement, page: number) {
-    this.page = { table, page };
+  expectPage(page: number) {
+    this.page = page;
   }
 
   /** Throws when the list or the address changed; `moving` accepts a new page. */
-  check({ moving = false } = {}) {
-    if (this.deps.address() !== this.address) throw new Error(ADDRESS_CHANGED);
+  check() {
+    const moving = this.moving;
+    if (this.deps.address() !== this.address || !this.table.isConnected) throw new BatchStop('session', SESSION_ENDED);
     for (const list of this.deps.catcher.takeLists()) {
       const known = this.sources.get(list.source);
       if (moving) this.own = list.source;
@@ -201,14 +392,14 @@ class ListWatch {
       known.total = list.totalRecords;
       if (list.query !== null) {
         if (known.query === null) known.query = list.query;
-        else if (list.query !== known.query) throw new Error(LIST_CHANGED);
+        else if (list.query !== known.query) throw new BatchStop('list-changed', LIST_CHANGED);
       }
       if (list.first !== null) {
         if (known.first === null || moving) known.first = list.first;
-        else if (list.first !== known.first) throw new Error(LIST_CHANGED);
+        else if (list.first !== known.first) throw new BatchStop('list-changed', LIST_CHANGED);
       }
     }
-    if (!moving && this.page && currentPage(this.page.table) !== this.page.page) throw new Error(LIST_CHANGED);
+    if (!moving && this.page !== null && currentPage(this.table) !== this.page) throw new BatchStop('list-changed', LIST_CHANGED);
   }
 }
 
@@ -233,12 +424,16 @@ async function waitForAccess(run: BatchRun, deps: BatchDeps, emit: (event: Batch
 interface RowContext {
   run: BatchRun;
   deps: BatchDeps;
+  /** Emits and keeps `outcome` up to date. */
   emit: (event: BatchEvent) => void;
+  outcome: BatchOutcome;
   subfolder: string;
   savedFileNames: Set<string>;
   watch: ListWatch;
   /** 1-based page the Batch is on. */
   page: number;
+  /** Spec §6: failed Documents since the last success or "Lanjutkan". */
+  failuresInRow: number;
 }
 
 /** Fetches every Document of one row, top to bottom; the row is found again by index each time. */
@@ -249,44 +444,61 @@ async function fetchRow(rowIndex: number, ctx: RowContext) {
 
   for (let index = 0; index < buttons.length; index++) {
     if (buttons[index]!.disabled) continue;
-    if (ctx.run.signal.aborted) return;
+    if (ctx.run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
     await fetchDocument(rowIndex, index, ctx);
   }
 }
 
 async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowContext) {
-  const { deps, emit } = ctx;
+  const { deps, emit, page } = ctx;
   const row = rowIndex + 1;
   const document = buttonIndex + 1;
 
-  await deps.settle(ctx.run.table);
-  ctx.watch.check();
+  await settled(ctx);
   // e-Faktur re-renders rows after each download: take the button again and re-check §3.
   const rowElement = dataRows(ctx.run.table)[rowIndex];
   const button = rowPdfButtons(rowElement)[buttonIndex];
   if (!rowElement || !button || button.disabled || !isPdfButton(button)) {
-    return emit({ type: 'failed', row, document, reason: 'Tombol PDF tidak ditemukan lagi' });
+    return emit({ type: 'failed', page, row, document, reason: 'Tombol PDF tidak ditemukan lagi' });
   }
 
   emit({ type: 'document', row, document });
   const pending = deps.catcher.awaitDocument(DOCUMENT_LIMIT_MS);
   button.click();
-  const response = await pending;
+  const response = await Promise.race([pending, deps.catcher.problem()]);
+  if (response && response.kind !== 'document') throw problemStop(response, ctx);
 
-  if (!response) return emit({ type: 'failed', row, document, reason: 'waktu habis' });
+  // Spec §6: a timeout, a server error or an empty PDF counts towards the pause.
+  if (!response) return documentFailed(ctx, row, document, 'waktu habis');
   if (!response.ok || !response.content) {
-    return emit({ type: 'failed', row, document, reason: response.message || 'Coretax tidak mengirim dokumen' });
+    return documentFailed(ctx, row, document, response.message || 'Coretax tidak mengirim dokumen');
   }
+  ctx.failuresInRow = 0;
   if (response.fileName && ctx.savedFileNames.has(response.fileName)) {
     return emit({ type: 'duplicate', row, document, name: response.fileName });
   }
 
   const { name, fallback } = deps.naming({ fileName: response.fileName, row: rowElement });
   const result = await deps.writer.write({ subfolder: ctx.subfolder, name, base64: response.content });
-  if (!result.ok) return emit({ type: 'failed', row, document, reason: `Gagal menyimpan: ${result.error}` });
+  if (!result.ok) return emit({ type: 'failed', page, row, document, reason: `Gagal menyimpan: ${result.error}` });
   if (response.fileName) ctx.savedFileNames.add(response.fileName);
   if (fallback) emit({ type: 'name-fallback', row, document, reason: fallback });
   emit({ type: 'saved', row, document, name: result.name });
+}
+
+/** Records a failed Document; the fifth in a row pauses until "Lanjutkan" or "Hentikan". */
+async function documentFailed(ctx: RowContext, row: number, document: number, reason: string) {
+  ctx.emit({ type: 'failed', page: ctx.page, row, document, reason });
+  if (++ctx.failuresInRow < FAILURES_BEFORE_PAUSE) return;
+  ctx.emit({ type: 'paused', message: reason });
+  const signal = ctx.run.signal;
+  const stopped = new Promise<'stop'>((resolve) => {
+    if (signal.aborted) resolve('stop');
+    signal.addEventListener('abort', () => resolve('stop'), { once: true });
+  });
+  if ((await Promise.race([ctx.deps.askToContinue(), stopped])) === 'stop') throw new BatchStop('user', STOPPED_BY_USER);
+  ctx.failuresInRow = 0;
+  ctx.emit({ type: 'resumed' });
 }
 
 /** Body rows that hold data (not PrimeNG's "Tidak ada data" row). */

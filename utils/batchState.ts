@@ -1,6 +1,6 @@
 // The Batch's event stream and the view the card renders from it (spec §11).
 // The runner only emits events; `reduceBatch` folds them into a view. Later
-// tickets add events (page moves, pause, unrecognised shape) and fields here.
+// tickets add events and fields here.
 
 import type { BatchScope } from './batch';
 import type { WriterAccess } from './writer';
@@ -14,7 +14,8 @@ export type BatchEvent =
   /** About to click a PDF button. Rows and Documents are 1-based. */
   | { type: 'document'; row: number; document: number }
   | { type: 'saved'; row: number; document: number; name: string }
-  | { type: 'failed'; row: number; document: number; reason: string }
+  /** `page` is 1-based; the failure list keeps it for "Coba lagi yang gagal". */
+  | { type: 'failed'; page: number; row: number; document: number; reason: string }
   | { type: 'duplicate'; row: number; document: number; name: string }
   /** A saved Document used its original name: a "per kolom" cell was empty or its header gone (spec §8). */
   | { type: 'name-fallback'; row: number; document: number; reason: string }
@@ -27,8 +28,37 @@ export type BatchEvent =
   | { type: 'mismatch'; totalRecords: number; processed: number }
   /** Every Document of a row was handled. */
   | { type: 'row-done'; row: number }
+  /** Spec §6: five failed Documents in a row; the card asks "Lanjutkan" / "Hentikan". */
+  | { type: 'paused'; message: string }
+  | { type: 'resumed' }
+  /** "Coba lagi yang gagal": `count` failed Documents are fetched again. */
+  | { type: 'retrying'; count: number }
   | { type: 'finished' }
-  | { type: 'stopped'; reason: string };
+  | { type: 'stopped'; cause: StopCause; reason: string; report?: ShapeReport };
+
+/** Why a Batch stopped; plain data, so a Batch record can keep it (spec §10). */
+export type StopCause =
+  /** "Hentikan" or "Batal", also while paused. */
+  | 'user'
+  /** Spec §6: HTTP 401/403, a non-JSON answer, or the tab left the Document List page. */
+  | 'session'
+  /** Spec §6: the list did not settle within the page limit. */
+  | 'page-timeout'
+  /** Spec §5: filter, sort, page or page size changed under the Batch. */
+  | 'list-changed'
+  /** Spec §4 point 4: a response that is not the shared envelope. */
+  | 'unrecognised'
+  | 'error';
+
+/** "Salin info untuk laporan" (spec §11): names and counts only, never values. */
+export interface ShapeReport {
+  /** Page path without query. */
+  path: string;
+  /** Field names of the unrecognised response. */
+  fields: string[];
+  /** Columns of the Document List table. */
+  columns: number;
+}
 
 export interface BatchFailure {
   /** 1-based page the row was on. */
@@ -39,7 +69,7 @@ export interface BatchFailure {
 }
 
 export interface BatchView {
-  phase: 'idle' | 'checking' | 'access-needed' | 'running' | 'finished' | 'stopped';
+  phase: 'idle' | 'checking' | 'access-needed' | 'running' | 'paused' | 'finished' | 'stopped';
   scope: BatchScope;
   /** Card heading while access is missing. */
   accessTitle: string;
@@ -58,6 +88,14 @@ export interface BatchView {
   /** Documents saved under their original name instead of the column name. */
   nameFallbacks: BatchFailure[];
   stopReason: string;
+  /** Why it stopped; '' unless phase is 'stopped'. */
+  stopCause: StopCause | '';
+  /** Unrecognised response shape for "Salin info untuk laporan"; null otherwise. */
+  report: ShapeReport | null;
+  /** "5 dokumen terakhir gagal: …" while paused. */
+  pauseMessage: string;
+  /** Failed Documents being fetched again; 0 outside "Coba lagi yang gagal". */
+  retrying: number;
   /** `TotalRecords` mismatch for the end report; '' when none. */
   warning: string;
 }
@@ -87,6 +125,10 @@ export function initialView(): BatchView {
     failures: [],
     nameFallbacks: [],
     stopReason: '',
+    stopCause: '',
+    report: null,
+    pauseMessage: '',
+    retrying: 0,
     warning: '',
   };
 }
@@ -114,7 +156,7 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
       return {
         ...view,
         counts: { ...counts, failed: counts.failed + 1 },
-        failures: [...view.failures, { page: view.page, row: event.row, document: event.document, reason: event.reason }],
+        failures: [...view.failures, { page: event.page, row: event.row, document: event.document, reason: event.reason }],
       };
     case 'duplicate':
       return { ...view, counts: { ...counts, duplicate: counts.duplicate + 1 } };
@@ -130,9 +172,33 @@ export function reduceBatch(view: BatchView, event: BatchEvent): BatchView {
       return { ...view, warning: `Coretax melaporkan ${event.totalRecords} baris, tetapi ${event.processed} baris diproses.` };
     case 'row-done':
       return { ...view, processed: view.processed + 1 };
+    case 'paused':
+      return { ...view, phase: 'paused', pauseMessage: `5 dokumen terakhir gagal: ${event.message}` };
+    case 'resumed':
+      return { ...view, phase: 'running', pauseMessage: '' };
+    case 'retrying':
+      // The failures are fetched again: those that fail again come back into the list.
+      return {
+        ...view,
+        phase: 'running',
+        retrying: event.count,
+        failures: [],
+        counts: { ...counts, failed: 0 },
+        stopReason: '',
+        stopCause: '',
+        report: null,
+      };
     case 'finished':
-      return { ...view, phase: 'finished', current: '' };
+      return { ...view, phase: 'finished', current: '', pauseMessage: '' };
     case 'stopped':
-      return { ...view, phase: 'stopped', current: '', stopReason: event.reason };
+      return {
+        ...view,
+        phase: 'stopped',
+        current: '',
+        pauseMessage: '',
+        stopReason: event.reason,
+        stopCause: event.cause,
+        report: event.report ?? null,
+      };
   }
 }

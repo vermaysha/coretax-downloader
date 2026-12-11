@@ -72,3 +72,34 @@ function isEnvelope(body: unknown): body is Record<(typeof ENVELOPE_FIELDS)[numb
   if (!ENVELOPE_FIELDS.every((field) => field in record)) return false;
   return typeof record.IsSuccessful === 'boolean' && typeof record.IsDownloadFile === 'boolean';
 }
+
+/**
+ * A response that ends the Batch (spec §4 point 4, §6), seen on the clicked
+ * Document's request or a list request.
+ */
+export type CatcherProblem =
+  /** HTTP 401/403, or an answer that is not JSON (e.g. a login page). */
+  | { kind: 'session'; detail: string }
+  /** JSON, but not the shared envelope: Coretax changed. Field names only. */
+  | { kind: 'unrecognised'; fields: string[] };
+
+/** A response body as the catcher could read it. */
+export type AnswerBody = { json: unknown } | { notJson: true };
+
+/**
+ * Judges the answer to the clicked Document's request (`document`) or to a
+ * known list request (`list`). Null: not a Document and nothing wrong.
+ */
+export function judgeAnswer(status: number, body: AnswerBody, role: 'document' | 'list'): DocumentResponse | CatcherProblem | null {
+  const failed = (message: string): DocumentResponse => ({ kind: 'document', ok: false, fileName: null, content: null, message });
+  if (status === 401 || status === 403) return { kind: 'session', detail: `HTTP ${status}` };
+  if (status === 0) return role === 'document' ? failed('Koneksi ke Coretax gagal') : null;
+  if ('notJson' in body) {
+    // A server error page is a failed Document (spec §6); anything else not JSON is a login page.
+    if (status >= 500) return role === 'document' ? failed(`HTTP ${status}`) : null;
+    return { kind: 'session', detail: 'bukan JSON' };
+  }
+  const response = classifyResponse(body.json);
+  if (response === null) return { kind: 'unrecognised', fields: envelopeFieldNames(body.json) };
+  return response.kind === 'document' && role === 'document' ? response : null;
+}

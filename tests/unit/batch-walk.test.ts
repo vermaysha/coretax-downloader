@@ -4,7 +4,7 @@
 // list changes under the Batch. The page is a fake paged Document List with a
 // PrimeNG-like paginator; catcher and writer are fakes at their seams.
 import { describe, it, expect } from 'vitest';
-import { runBatch, type BatchDeps, type ListSeen } from '@/utils/batchRunner';
+import { retryFailures, runBatch, type BatchDeps, type ListSeen } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchEvent, type BatchView } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
 import type { WriteRequest } from '@/utils/writer';
@@ -104,6 +104,7 @@ function harness(pages: Rows[], options: { startPage?: number; totalRecords?: nu
       disarm: async () => {},
       awaitDocument: () => new Promise((resolve) => (waiting = resolve)),
       takeLists: () => lists.splice(0),
+      problem: () => new Promise(() => {}),
     },
     writer: {
       access: async () => ({ state: 'granted', folder: 'Coretax' }),
@@ -119,6 +120,7 @@ function harness(pages: Rows[], options: { startPage?: number; totalRecords?: nu
     pageTitle: () => 'Pajak Keluaran',
     now: () => new Date(2026, 11, 11, 14, 30),
     address: () => h.address,
+    askToContinue: () => new Promise(() => {}),
   };
   return h;
 }
@@ -236,7 +238,7 @@ describe('runBatch over every filtered row', () => {
       expect(view).toMatchObject({ phase: 'stopped', stopReason: changed });
     });
 
-    it('a different page address', async () => {
+    it('a different page address, as the tab left the Document List (spec §6)', async () => {
       const h = harness(threePages);
       h.deps.writer.write = async (req) => {
         h.writes.push(req);
@@ -244,8 +246,67 @@ describe('runBatch over every filtered row', () => {
         return { ok: true, name: req.name };
       };
       const view = await walk(h);
-      expect(view).toMatchObject({ phase: 'stopped', stopReason: 'Alamat halaman berubah selama Batch. File yang sudah tersimpan tetap ada.' });
+      expect(view).toMatchObject({ phase: 'stopped', stopReason: 'Sesi Coretax berakhir. Silakan login lagi, lalu jalankan ulang.' });
       expect(h.writes).toHaveLength(1);
     });
   });
 });
+
+describe('"Coba lagi yang gagal"', () => {
+  /** Saving fails once for each name in `flaky`, then works. */
+  function flakyWrites(h: Harness, flaky: string[]) {
+    const failed = new Set<string>();
+    h.deps.writer.write = async (req) => {
+      if (flaky.includes(req.name) && !failed.has(req.name)) {
+        failed.add(req.name);
+        return { ok: false, error: 'disk' };
+      }
+      h.writes.push(req);
+      return { ok: true, name: req.name };
+    };
+  }
+
+  const retry = async (h: Harness, previous: Parameters<typeof retryFailures>[0], scope: 'all' | 'page' = 'all') =>
+    retryFailures(previous, { table: h.list.table, scope, signal: new AbortController().signal }, h.deps, (e) => h.events.push(e));
+
+  it('fetches only the failed Documents again, page by page, into the same subfolder', async () => {
+    const h = harness(threePages);
+    flakyWrites(h, ['a2.pdf', 'c2.pdf']);
+    const previous = await runAgainOutcome(h);
+    expect(previous.failures.map((f) => [f.page, f.row, f.document])).toEqual([[1, 2, 1], [3, 1, 2]]);
+
+    h.writes.length = 0;
+    const result = await retry(h, previous);
+    expect(h.writes.map((w) => w.name)).toEqual(['a2.pdf', 'c2.pdf']);
+    expect(new Set(h.writes.map((w) => w.subfolder))).toEqual(new Set([previous.subfolder]));
+    expect(result).toMatchObject({ end: 'finished', failures: [] });
+    const view = h.events.reduce(reduceBatch, initialView());
+    expect(view).toMatchObject({ phase: 'finished', counts: { saved: 5, failed: 0 }, failures: [] });
+  });
+
+  it('lists again the Documents that fail again', async () => {
+    const h = harness([[['a.pdf'], ['b.pdf']]]);
+    h.deps.writer.write = async (req) => (req.name === 'b.pdf' ? { ok: false, error: 'disk' } : (h.writes.push(req), { ok: true, name: req.name }));
+    const previous = await runBatch({ table: h.list.table, scope: 'page', signal: new AbortController().signal }, h.deps, (e) => h.events.push(e));
+    const result = await retry(h, previous, 'page');
+    expect(result.failures).toEqual([{ page: 1, row: 2, document: 1, reason: 'Gagal menyimpan: disk' }]);
+    expect(h.events.reduce(reduceBatch, initialView()).failures).toHaveLength(1);
+  });
+
+  it('stops when the filter changed since the Batch', async () => {
+    const h = harness(threePages);
+    flakyWrites(h, ['a1.pdf']);
+    const previous = await runAgainOutcome(h);
+    h.list.load({ query: 'other filter' });
+    h.writes.length = 0;
+    const result = await retry(h, previous);
+    expect(result).toMatchObject({ end: 'stopped', cause: 'list-changed' });
+    expect(h.writes).toEqual([]);
+  });
+});
+
+/** Runs the whole Batch and returns its outcome. */
+async function runAgainOutcome(h: Harness) {
+  h.events.length = 0;
+  return runBatch({ table: h.list.table, scope: 'all', signal: new AbortController().signal }, h.deps, (e) => h.events.push(e));
+}

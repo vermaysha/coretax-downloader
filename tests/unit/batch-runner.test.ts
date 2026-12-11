@@ -56,6 +56,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
       disarm: async () => void h.armed.push((armed = false)),
       awaitDocument: () => new Promise((resolve) => (waiting = resolve)),
       takeLists: () => [],
+      problem: () => new Promise(() => {}),
     },
     writer: {
       access: async () => (access.length > 1 ? access.shift()! : access[0]!),
@@ -71,6 +72,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
     pageTitle: () => 'Pajak Keluaran',
     now: () => new Date(2026, 11, 11, 14, 30),
     address: () => location.href,
+    askToContinue: () => new Promise(() => {}),
   };
   return h;
 }
