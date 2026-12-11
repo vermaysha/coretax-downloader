@@ -1,0 +1,31 @@
+{
+  "name": "coretax-doc-downloader",
+  "description": "Unduh PDF Massal untuk Coretax",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "postinstall": "wxt prepare",
+    "dev": "wxt",
+    "build": "wxt build",
+    "build:e2e": "wxt build --mode e2e",
+    "test": "vitest run",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
+    "e2e": "npm run build && npm run build:e2e && playwright test"
+  },
+  "dependencies": {
+    "svelte": "^5.60.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^26.6.12",
+    "@wxt-dev/module-svelte": "^2.0.5",
+    "happy-dom": "^21.0.4",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}
