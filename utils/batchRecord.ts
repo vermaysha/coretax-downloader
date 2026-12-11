@@ -1,8 +1,9 @@
 // Batch records (spec §10): one per Document List in storage.local under
 // `batch:<listKey>`, so an interrupted Batch can be resumed. Written after
 // each Document, deleted when the Batch finishes, on "Mulai baru", or after
-// 7 days. `resumeOffer` is the guard: same address, same filter/sort/Rows and
-// same TotalRecords, or only "Mulai baru".
+// 7 days (checked on read, and swept on install and browser start).
+// `resumeOffer` is the guard: same address, same filter/sort/Rows and same
+// TotalRecords, or only "Mulai baru".
 
 import type { BatchScope } from './batch';
 import type { ListSeen } from './batchRunner';
@@ -79,6 +80,25 @@ export async function loadBatchRecord(listKey: string, now = Date.now()): Promis
     return null;
   }
   return record;
+}
+
+/**
+ * Deletes every Batch record older than 7 days. The service worker runs it on
+ * install/update and on browser start, so stale records go even when their list
+ * is never opened again; `loadBatchRecord` still checks the age on read.
+ */
+export async function sweepExpiredRecords(now = Date.now()): Promise<void> {
+  const stored = await browser.storage.local.get(null);
+  const expired = Object.entries(stored)
+    .filter(([key, value]) => key.startsWith(BATCH_RECORD_PREFIX) && isStale(value, now))
+    .map(([key]) => key);
+  if (expired.length) await browser.storage.local.remove(expired);
+}
+
+/** A stored record past its age; values without a readable `savedAt` are left to `loadBatchRecord`. */
+function isStale(value: unknown, now: number): boolean {
+  const savedAt = (value as { savedAt?: unknown } | null)?.savedAt;
+  return typeof savedAt === 'number' && now - savedAt > RECORD_MAX_AGE_MS;
 }
 
 export async function saveBatchRecord(record: BatchRecord): Promise<void> {

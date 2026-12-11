@@ -9,6 +9,7 @@ import {
   RECORD_MAX_AGE_MS,
   resumeOffer,
   saveBatchRecord,
+  sweepExpiredRecords,
   type BatchRecord,
 } from '@/utils/batchRecord';
 import { resetSettings } from '@/utils/settings';
@@ -119,6 +120,16 @@ describe('Batch record storage', () => {
     await saveBatchRecord(record());
     expect(await loadBatchRecord(KEY, T0 + RECORD_MAX_AGE_MS + 1)).toBeNull();
     expect(await browser.storage.local.get(`batch:${KEY}`)).toEqual({});
+  });
+
+  it('is swept with every other record older than 7 days, leaving fresh records and other keys', async () => {
+    const other = 'e-invoice-portal/output-tax#2';
+    await saveBatchRecord(record());
+    await saveBatchRecord(record({ key: other, savedAt: T0 + 3 * DAY }));
+    await browser.storage.local.set({ unrelated: 1 });
+    await sweepExpiredRecords(T0 + RECORD_MAX_AGE_MS + 1);
+    const left = await browser.storage.local.get(null);
+    expect(Object.keys(left).sort()).toEqual([`batch:${other}`, 'unrelated']);
   });
 
   it('ignores a record of another version', async () => {
