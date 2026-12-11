@@ -7,12 +7,14 @@ import {
   deleteBatchRecord,
   loadBatchRecord,
   RECORD_MAX_AGE_MS,
+  recordAfterRetry,
   resumeOffer,
   saveBatchRecord,
   sweepExpiredRecords,
   type BatchRecord,
 } from '@/utils/batchRecord';
 import { resetSettings } from '@/utils/settings';
+import { initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
 import type { ListSeen } from '@/utils/batchRunner';
 
 const KEY = 'e-invoice-portal/output-tax#1';
@@ -141,5 +143,39 @@ describe('Batch record storage', () => {
     await saveBatchRecord(record());
     await resetSettings();
     expect(await loadBatchRecord(KEY, T0)).toBeNull();
+  });
+});
+
+describe('"Coba lagi yang gagal" on a recorded Batch', () => {
+  it('takes counts, failures and saved FileNames from the retry, keeping where the Batch stopped', () => {
+    // The ended Batch's view, as the card shows it when the retry starts.
+    const ended = record();
+    const before = reduceBatch(initialView(), {
+      type: 'started',
+      scope: 'all',
+      total: 37,
+      page: 2,
+      folder: 'Picked',
+      subfolder: ended.subfolder,
+      carried: ended.progress,
+    });
+    const retried = (
+      [
+        { type: 'retrying', count: 1 },
+        { type: 'page', page: 1 },
+        { type: 'saved', row: 4, document: 1, name: 'd.pdf', fileName: 'd.pdf' },
+        { type: 'finished' },
+      ] as BatchEvent[]
+    ).reduce(reduceBatch, before);
+
+    const updated = recordAfterRetry(ended, retried, T0 + DAY);
+    expect(updated.progress).toEqual({
+      ...ended.progress,
+      counts: { saved: 12, failed: 0, noDocument: 0, duplicate: 0 },
+      failures: [],
+      savedFileNames: ['a.pdf', 'd.pdf'],
+    });
+    expect(updated.savedAt).toBe(T0 + DAY);
+    expect(updated.guard).toEqual(ended.guard);
   });
 });

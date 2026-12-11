@@ -9,7 +9,16 @@ import { writable, type Readable } from 'svelte/store';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { createShadowRootUi, type ShadowRootContentScriptUi } from 'wxt/utils/content-script-ui/shadow-root';
 import type { BatchRequest } from '@/utils/batch';
-import { deleteBatchRecord, loadBatchRecord, recordFromView, resumeOffer, saveBatchRecord, type ResumeOffer } from '@/utils/batchRecord';
+import {
+  deleteBatchRecord,
+  loadBatchRecord,
+  recordAfterRetry,
+  recordFromView,
+  resumeOffer,
+  saveBatchRecord,
+  type BatchRecord,
+  type ResumeOffer,
+} from '@/utils/batchRecord';
 import { retryFailures, runBatch, type BatchDeps, type BatchOutcome } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchEvent, type BatchView } from '@/utils/batchState';
 import type { BatchStatus, ConfirmDownloadsWarningMessage, ShowLastDownloadMessage } from '@/utils/messages';
@@ -130,15 +139,24 @@ export function createBatchController(ctx: ContentScriptContext) {
 
   /** Writes of the Batch record, in order. */
   let recordWrites: Promise<void> = Promise.resolve();
+  function queueRecordWrite(write: () => Promise<void>) {
+    recordWrites = recordWrites.then(write).catch(() => {}); // a lost write only costs resuming from an earlier row
+  }
+
+  /** Keeps the record of a running Batch: where it is and what it has done. */
   function keepRecord(key: string) {
     const v = latest;
-    recordWrites = recordWrites
-      .then(async () => {
-        if (v.phase === 'finished') return deleteBatchRecord(key);
-        const record = recordFromView(key, v, Date.now());
-        if (record) await saveBatchRecord(record);
-      })
-      .catch(() => {}); // a lost write only costs resuming from an earlier row
+    queueRecordWrite(async () => {
+      if (v.phase === 'finished') return deleteBatchRecord(key);
+      const record = recordFromView(key, v, Date.now());
+      if (record) await saveBatchRecord(record);
+    });
+  }
+
+  /** "Coba lagi yang gagal" walks only failures: it updates the outcome in the record, not its place. */
+  function keepRetriedRecord(record: BatchRecord) {
+    const v = latest;
+    queueRecordWrite(() => saveBatchRecord(recordAfterRetry(record, v, Date.now())));
   }
 
   /** Runs a Batch or a retry as the one Batch of this tab. */
@@ -166,12 +184,12 @@ export function createBatchController(ctx: ContentScriptContext) {
     }
   }
 
-  /** `record`: keep the Batch record (not for "Coba lagi yang gagal", which walks only failures). */
-  function emit(request: BatchRequest, record = true) {
+  /** `keep` updates the Batch record after each event. */
+  function emit(request: BatchRequest, keep: () => void = () => keepRecord(request.key)) {
     return (event: BatchEvent) => {
       view.update((v) => reduceBatch(v, event));
       running.set({ table: request.table, processed: latest.processed, total: latest.total });
-      if (record) keepRecord(request.key);
+      keep();
     };
   }
 
@@ -214,12 +232,17 @@ export function createBatchController(ctx: ContentScriptContext) {
     return start(request);
   }
 
-  /** "Coba lagi yang gagal": only while the report card of the last Batch is open (spec §10). */
-  function retry() {
+  /**
+   * "Coba lagi yang gagal": only while the report card of the last Batch is open
+   * (spec §10). A stopped Batch keeps its record; the retry's results go into it.
+   */
+  async function retry() {
     const last = ended;
-    if (!last || !last.outcome.failures.length) return;
+    if (!last || !last.outcome.failures.length || current) return;
+    const record = await loadBatchRecord(last.request.key).catch(() => null);
+    const keep = record ? () => keepRetriedRecord(record) : () => {};
     return drive(last.request, false, (batchDeps, signal) =>
-      retryFailures(last.outcome, { table: last.request.table, scope: last.request.scope, signal }, batchDeps, emit(last.request, false)),
+      retryFailures(last.outcome, { table: last.request.table, scope: last.request.scope, signal }, batchDeps, emit(last.request, keep)),
     );
   }
 

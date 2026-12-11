@@ -134,3 +134,22 @@ export function recordFromView(key: string, view: BatchView, now: number): Batch
     savedAt: now,
   };
 }
+
+/**
+ * The record of a stopped Batch after "Coba lagi yang gagal": counts, failures
+ * and saved `FileName`s come from the retry, so a later resume does not bring
+ * back failures it fixed. Where the Batch stopped (page, row, processed) stays.
+ */
+export function recordAfterRetry(record: BatchRecord, view: BatchView, now: number): BatchRecord {
+  return {
+    ...record,
+    progress: {
+      ...record.progress,
+      counts: { ...view.counts },
+      failures: [...view.failures],
+      nameFallbacks: [...view.nameFallbacks],
+      savedFileNames: [...view.savedFileNames],
+    },
+    savedAt: now,
+  };
+}
