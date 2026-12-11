@@ -18,6 +18,14 @@ export default defineContentScript({
     const batches = createBatchController(ctx);
     const buttons = startBatchButtons(ctx, {
       onStart: (request) => void batches.start(request),
+      onResume: (request) => void batches.resume(request),
+      onStartNew: (request) => void batches.startNew(request),
+      loadOffer: async (key) => {
+        const offer = await batches.offer(key);
+        if (offer.state === 'resumable') return { state: 'resumable', label: offer.label };
+        if (offer.state === 'blocked') return { state: 'blocked', reason: offer.reason };
+        return { state: 'none' };
+      },
       running: batches.running,
       onOpenSettings: () => {
         void browser.runtime.sendMessage({ type: 'ctd:open-settings' } satisfies OpenSettingsMessage);

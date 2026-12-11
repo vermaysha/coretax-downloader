@@ -33,6 +33,8 @@ export interface CatcherPort {
    * `arm` also returns the list response seen just before the Batch, if any.
    */
   takeLists(): ListSeen[];
+  /** The latest response of each list, without arming; [] when the page does not answer. */
+  peekLists(): Promise<ListSeen[]>;
   /** Resolves with the first problem seen since `arm`; stays pending while there is none. */
   problem(): Promise<CatcherProblem>;
 }

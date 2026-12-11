@@ -7,12 +7,18 @@ import { createShadowRootUi, type ShadowRootContentScriptUi } from 'wxt/utils/co
 import type { BatchRequest, BatchScope } from '@/utils/batch';
 import { watchDocumentLists, type DocumentList } from '@/utils/documentList';
 import { documentListKey } from '@/utils/documentListKey';
-import BatchButton, { type ButtonBatch } from './BatchButton.svelte';
+import BatchButton, { type ButtonBatch, type ButtonOffer } from './BatchButton.svelte';
 import type { RunningBatch } from './batchController';
 
 export interface BatchButtonsOptions {
   /** "Mulai" was pressed on one list's popover. */
   onStart: (request: BatchRequest) => void;
+  /** "Lanjutkan Batch sebelumnya" (spec §10). */
+  onResume: (request: BatchRequest) => void;
+  /** "Mulai baru": forget the Batch record and start. */
+  onStartNew: (request: BatchRequest) => void;
+  /** What the popover offers for a Document List key: a plain start, resume, or only "Mulai baru". */
+  loadOffer: (key: string) => Promise<ButtonOffer>;
   onOpenSettings: () => void;
   /** One-line folder state for the popover summary. */
   loadFolder: () => Promise<string>;
@@ -66,6 +72,10 @@ export function startBatchButtons(ctx: ContentScriptContext, options: BatchButto
             batch: buttonBatch(options.running, list.table),
             onStart: (scope: BatchScope) =>
               options.onStart({ key: keyOf(list.table), table: list.table, scope }),
+            onResume: () => options.onResume({ key: keyOf(list.table), table: list.table, scope: 'all' }),
+            onStartNew: (scope: BatchScope) =>
+              options.onStartNew({ key: keyOf(list.table), table: list.table, scope }),
+            loadOffer: () => options.loadOffer(keyOf(list.table)),
             onOpenSettings: options.onOpenSettings,
           },
         }),

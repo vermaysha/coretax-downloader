@@ -56,6 +56,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
       disarm: async () => void h.armed.push((armed = false)),
       awaitDocument: () => new Promise((resolve) => (waiting = resolve)),
       takeLists: () => [],
+      peekLists: async () => [],
       problem: () => new Promise(() => {}),
     },
     writer: {

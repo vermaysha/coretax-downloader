@@ -23,6 +23,7 @@ export default defineUnlistedScript(() => {
 
   window.addEventListener('message', (event) => {
     if (event.source !== window || !isToCatcher(event.data)) return;
+    if (event.data.kind === 'peek') return post({ kind: 'lists', id: event.data.id, last: [...lastLists.values()] });
     armed = event.data.on;
     post({ kind: 'armed', on: armed, id: event.data.id, last: armed ? [...lastLists.values()] : [] });
   });

@@ -55,6 +55,7 @@ function harness(answer: (file: string) => Answer = ok): Harness {
   h.deps = {
     catcher: {
       arm: async () => {},
+      peekLists: async () => [],
       disarm: async () => {},
       awaitDocument: (timeoutMs) =>
         new Promise((resolve) => {

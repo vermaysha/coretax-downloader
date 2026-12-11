@@ -97,6 +97,7 @@ export function harness(pages: Rows[], options: { startPage?: number; totalRecor
   h.deps = {
     catcher: {
       arm: async () => {},
+      peekLists: async () => [],
       disarm: async () => {},
       awaitDocument: () => new Promise((resolve) => (waiting = resolve)),
       takeLists: () => lists.splice(0),
