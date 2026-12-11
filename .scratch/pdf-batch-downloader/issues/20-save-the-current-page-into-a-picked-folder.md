@@ -1,6 +1,6 @@
 # Save the current page into a picked folder
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 19
 
 ## What to build
@@ -9,6 +9,6 @@ The first end-to-end Batch, scope "Halaman ini saja", folder route only: catcher
 
 ## Acceptance criteria
 
-- [ ] E2E (OPFS-seeded folder): a current-page Batch on both replica variants writes one PDF per Document, named by `FileName`, in one subfolder; no download appears in the browser's download list; the page's own save never fires during the Batch but does on a manual click after it.
-- [ ] Unit: envelope parser accepts the shared shape, rejects others; cleaning and 150-char cap; free-name suffixing.
-- [ ] Batch start without access shows the card state and opens the folder page.
+- [x] E2E (OPFS-seeded folder): a current-page Batch on both replica variants writes one PDF per Document, named by `FileName`, in one subfolder; no download appears in the browser's download list; the page's own save never fires during the Batch but does on a manual click after it.
+- [x] Unit: envelope parser accepts the shared shape, rejects others; cleaning and 150-char cap; free-name suffixing.
+- [x] Batch start without access shows the card state and opens the folder page.
