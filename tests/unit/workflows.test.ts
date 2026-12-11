@@ -22,12 +22,13 @@ const FIRST_NODE24_MAJOR: Record<string, number> = {
 describe('workflows', () => {
   it('use only actions whose major runs on Node 24', () => {
     const uses = Object.entries(workflows).flatMap(([file, text]) =>
-      [...text.matchAll(/uses:\s*([\w.-]+\/[\w.-]+)@v(\d+)/g)].map((m) => ({ file, action: m[1], major: Number(m[2]) })),
+      [...text.matchAll(/uses:\s*([\w.-]+\/[\w.-]+)@v(\d+)/g)].map((m) => ({ file, action: m[1] ?? '', major: Number(m[2]) })),
     );
     expect(uses.length).toBeGreaterThan(0);
     for (const { file, action, major } of uses) {
-      expect(FIRST_NODE24_MAJOR[action], `${file}: ${action} is not a known Node 24 action`).toBeDefined();
-      expect(major, `${file}: ${action}@v${major}`).toBeGreaterThanOrEqual(FIRST_NODE24_MAJOR[action]);
+      const first = FIRST_NODE24_MAJOR[action];
+      expect(first, `${file}: ${action} is not a known Node 24 action`).toBeDefined();
+      expect(major, `${file}: ${action}@v${major}`).toBeGreaterThanOrEqual(first ?? Infinity);
     }
   });
 
