@@ -19,8 +19,8 @@ export interface BatchStatus {
 
 /** Content script → popup: the detection report (spec §11). */
 export interface ListsReport {
-  /** Document List keys (spec §9), in page order. */
-  lists: { key: string; rows: number }[];
+  /** Document Lists, in page order: key (spec §9), rows on this page, header texts and the first row's cells (for naming). */
+  lists: { key: string; rows: number; headers: string[]; firstRow: string[] | null }[];
   /** PDF-looking icons sit in table rows that the §3 rule did not accept. */
   unrecognisedPdfHints: boolean;
   /** The Batch running (or waiting for folder access) in this tab, if any. */

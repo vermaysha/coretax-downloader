@@ -3,8 +3,8 @@
   import type { BatchScope } from '@/utils/batch';
 
   interface Props {
-    /** One-line summary of naming and folder shown in the popover. */
-    naming: string;
+    /** One-line naming summary ("asli", "per kolom (…)"), read each time the popover opens. */
+    loadNaming: () => Promise<string>;
     /** Current folder state ("belum dipilih", the folder name, …), read each time the popover opens. */
     loadFolder: () => Promise<string>;
     /** Called by "Mulai": starts the Batch. */
@@ -13,16 +13,21 @@
     onOpenSettings: () => void;
   }
 
-  let { naming, loadFolder, onStart, onOpenSettings }: Props = $props();
+  let { loadNaming, loadFolder, onStart, onOpenSettings }: Props = $props();
 
   let open = $state(false);
   let folder = $state('…');
+  let naming = $state('…');
   let scope = $state<BatchScope>('all');
   const name = `ctd-scope-${Math.random().toString(36).slice(2)}`;
 
   function toggle() {
     open = !open;
     if (open) {
+      loadNaming().then(
+        (n) => (naming = n),
+        () => (naming = 'asli'),
+      );
       loadFolder().then(
         (f) => (folder = f),
         () => (folder = 'belum dipilih'),

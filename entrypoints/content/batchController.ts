@@ -11,6 +11,7 @@ import { initialView, reduceBatch, type BatchView } from '@/utils/batchState';
 import type { BatchStatus, WriteDocumentMessage, WriteResult } from '@/utils/messages';
 import { openFolderPage, requestFolderAccess } from '@/utils/messages';
 import { originalName } from '@/utils/naming';
+import { loadListNaming, loadSubfolderFormat, namingFor } from '@/utils/settings';
 import { settle } from '@/utils/settle';
 import BatchCard from './BatchCard.svelte';
 import { createCatcherPort } from './catcherPort';
@@ -83,7 +84,10 @@ export function createBatchController(ctx: ContentScriptContext) {
     view.set(initialView());
     try {
       await showCard();
-      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, deps, (event) =>
+      // Settings are read when the Batch starts (spec §8, §9).
+      const [naming, subfolderFormat] = await Promise.all([loadListNaming(request.key), loadSubfolderFormat()]);
+      const batchDeps: BatchDeps = { ...deps, naming: namingFor(naming), subfolderFormat };
+      await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, batchDeps, (event) =>
         view.update((v) => reduceBatch(v, event)),
       );
     } finally {

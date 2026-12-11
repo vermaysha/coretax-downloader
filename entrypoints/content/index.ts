@@ -1,6 +1,9 @@
 import { CORETAX_MATCH } from '@/utils/coretax';
 import { hasUnrecognisedPdfHints } from '@/utils/documentList';
 import { folderSummary, requestFolderAccess } from '@/utils/messages';
+import { headerTexts, rowTexts } from '@/utils/naming';
+import { loadListNaming } from '@/utils/settings';
+import { dataRows } from '@/utils/batchRunner';
 import type { ExtensionMessage, ListsReport, OpenSettingsMessage } from '@/utils/messages';
 import { createBatchController } from './batchController';
 import { startBatchButtons } from './batchButtons';
@@ -19,12 +22,24 @@ export default defineContentScript({
         void browser.runtime.sendMessage({ type: 'ctd:open-settings' } satisfies OpenSettingsMessage);
       },
       loadFolder: async () => folderSummary(await requestFolderAccess()),
+      loadNaming: async (key) => {
+        const naming = await loadListNaming(key);
+        return naming.mode === 'kolom' ? `per kolom (${naming.columns.join(', ')})` : 'asli';
+      },
     });
 
     browser.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
       if (message?.type !== 'ctd:get-lists') return false;
       const report: ListsReport = {
-        lists: buttons.lists().map(({ list, key }) => ({ key, rows: list.table.tBodies[0]?.rows.length ?? 0 })),
+        lists: buttons.lists().map(({ list, key }) => {
+          const first = dataRows(list.table)[0];
+          return {
+            key,
+            rows: list.table.tBodies[0]?.rows.length ?? 0,
+            headers: headerTexts(list.table),
+            firstRow: first ? rowTexts(first) : null,
+          };
+        }),
         unrecognisedPdfHints: hasUnrecognisedPdfHints(document),
         batch: batches.status(),
       };
