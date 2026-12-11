@@ -24,7 +24,7 @@ import { initialView, reduceBatch, type BatchEvent, type BatchView } from '@/uti
 import type { BatchStatus, ConfirmDownloadsWarningMessage, ShowLastDownloadMessage } from '@/utils/messages';
 import { openFolderPage, requestFolderAccess, writeDocument } from '@/utils/messages';
 import { detectSaveRoute, type SaveRoute } from '@/utils/saveRoute';
-import { originalName } from '@/utils/naming';
+import { DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 import { loadListNaming, loadSubfolderFormat, namingFor } from '@/utils/settings';
 import { settle } from '@/utils/settle';
 import { shapeReportText } from '@/utils/shapeReport';
@@ -65,6 +65,7 @@ export function createBatchController(ctx: ContentScriptContext) {
       write: (request) => writeDocument(request, currentRoute),
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: (table) => settle(table),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     openFolderPage,

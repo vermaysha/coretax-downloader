@@ -11,6 +11,7 @@ import { classifyResponse, judgeAnswer, type AnswerBody } from '@/utils/envelope
 import { isPdfButton } from '@/utils/documentList';
 import { CATCHER_TAG, isToCatcher, type FromCatcher, type ListMessage } from '@/utils/catcherProtocol';
 import { listQuery } from '@/utils/listQuery';
+import { pathOf } from '@/utils/url';
 
 export default defineUnlistedScript(() => {
   let armed = false;
@@ -91,14 +92,6 @@ export default defineUnlistedScript(() => {
     document.documentElement.dataset.ctdCatcher = 'ready';
   }
 });
-
-function pathOf(url: string): string {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return '';
-  }
-}
 
 function readBody(xhr: XMLHttpRequest): AnswerBody | 'unreadable' {
   if (xhr.responseType === 'json') return xhr.response === null ? { notJson: true } : { json: xhr.response };

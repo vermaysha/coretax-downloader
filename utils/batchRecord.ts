@@ -6,7 +6,7 @@
 // TotalRecords, or only "Mulai baru".
 
 import type { BatchScope } from './batch';
-import type { ListSeen } from './batchRunner';
+import type { ListSeen } from './listWatch';
 import type { BatchProgress, BatchView, ListGuard } from './batchState';
 import { BATCH_RECORD_PREFIX } from './settings';
 
@@ -51,8 +51,8 @@ export function resumeOffer(record: BatchRecord | null, current: CurrentList, no
   if (!record || isExpired(record, now)) return { state: 'none' };
   if (current.address !== record.guard.address) return { state: 'blocked', record, reason: ADDRESS_DIFFERS };
 
-  const { own, sources } = record.guard;
-  const compared = own ? sources.filter((s) => s.source === own) : sources;
+  const { ownSource, sources } = record.guard;
+  const compared = ownSource ? sources.filter((s) => s.source === ownSource) : sources;
   for (const recorded of compared) {
     const latest = current.lists.filter((l) => l.source === recorded.source).at(-1);
     if (!latest || latest.query !== recorded.query || latest.totalRecords !== recorded.total) {

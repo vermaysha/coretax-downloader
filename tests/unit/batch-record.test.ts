@@ -27,7 +27,7 @@ function record(overrides: Partial<BatchRecord> = {}): BatchRecord {
   return {
     key: KEY,
     scope: 'all',
-    guard: { address: ADDRESS, own: '/api/list', sources: [{ source: '/api/list', query: QUERY, total: 37 }] },
+    guard: { address: ADDRESS, ownSource: '/api/list', sources: [{ source: '/api/list', query: QUERY, total: 37 }] },
     progress: {
       page: 2,
       row: 2,
@@ -82,7 +82,7 @@ describe('resume guard', () => {
     const r = record({
       guard: {
         address: ADDRESS,
-        own: '/api/list',
+        ownSource: '/api/list',
         sources: [
           { source: '/api/list', query: QUERY, total: 37 },
           { source: '/api/other', query: 'x', total: 3 },

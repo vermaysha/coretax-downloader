@@ -1,6 +1,5 @@
 // The Batch's event stream and the view the card renders from it (spec §11).
-// The runner only emits events; `reduceBatch` folds them into a view. Later
-// tickets add events and fields here.
+// The runner only emits events; `reduceBatch` folds them into a view.
 
 import type { BatchScope } from './batch';
 import type { WriterAccess } from './writer';
@@ -93,8 +92,8 @@ export function failureLabel(f: BatchFailure): string {
 /** What identifies the list a Batch walked (spec §5, §10 guard). */
 export interface ListGuard {
   address: string;
-  /** Source of the Batch's own page moves, if any. */
-  own: string | null;
+  /** Path of the list request that answered the Batch's own page moves, if any. */
+  ownSource: string | null;
   sources: { source: string; query: string | null; total: number }[];
 }
 

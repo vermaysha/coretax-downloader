@@ -8,7 +8,7 @@ import { runBatch, type BatchDeps } from '@/utils/batchRunner';
 import { failureLabel, initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
 import type { WriteRequest, WriterAccess } from '@/utils/writer';
-import { columnNaming, originalName } from '@/utils/naming';
+import { columnNaming, DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 
 /** A Document List: each row lists its PDF buttons as file names, `null` = disabled. */
 function table(rows: (string | null)[][]): HTMLTableElement {
@@ -67,6 +67,7 @@ function harness(options: { access?: WriterAccess[]; respond?: (file: string) =>
       },
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: async () => {},
     wait: async () => {},
     openFolderPage: () => void h.folderPagesOpened++,

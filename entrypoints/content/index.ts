@@ -1,9 +1,8 @@
 import { CORETAX_MATCH } from '@/utils/coretax';
-import { hasUnrecognisedPdfHints } from '@/utils/documentList';
+import { dataRows, hasUnrecognisedPdfHints } from '@/utils/documentList';
 import { folderSummary, requestFolderAccess } from '@/utils/messages';
 import { headerTexts, rowTexts } from '@/utils/naming';
 import { loadListNaming } from '@/utils/settings';
-import { dataRows } from '@/utils/batchRunner';
 import type { ExtensionMessage, ListsReport, OpenSettingsMessage } from '@/utils/messages';
 import { createBatchController } from './batchController';
 import { startBatchButtons } from './batchButtons';

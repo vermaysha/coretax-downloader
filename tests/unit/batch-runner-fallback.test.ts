@@ -7,7 +7,7 @@ import { runBatch, type BatchDeps } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchEvent } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
 import type { WriteRequest, WriterAccess } from '@/utils/writer';
-import { originalName } from '@/utils/naming';
+import { DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 
 function oneRowTable(): HTMLTableElement {
   document.body.innerHTML =
@@ -29,6 +29,7 @@ function harness(access: WriterAccess[]) {
       write: async (req) => (h.writes.push(req), { ok: true, name: req.name }),
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: async () => {},
     wait: async () => {},
     openFolderPage: () => void h.folderPagesOpened++,

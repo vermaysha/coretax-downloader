@@ -95,3 +95,44 @@ function findToolbar(table: HTMLTableElement): Element | null {
   }
   return null;
 }
+
+// PrimeNG table queries a Batch walks with: rows, PDF buttons, paginator.
+
+/** The PrimeNG container around `table` (paginator, loading overlay), or its parent. */
+export function listContainer(table: HTMLTableElement): Element {
+  return table.closest('.p-datatable') ?? table.parentElement ?? table;
+}
+
+/** Body rows that hold data (not PrimeNG's "Tidak ada data" row). */
+export function dataRows(table: HTMLTableElement): HTMLTableRowElement[] {
+  return [...table.querySelectorAll<HTMLTableRowElement>('tbody > tr')].filter(
+    (r) => r.closest('table') === table && !r.classList.contains('p-datatable-emptymessage'),
+  );
+}
+
+/** PDF buttons of one row, left to right; [] without a row. */
+export function rowPdfButtons(row: HTMLTableRowElement | undefined): HTMLButtonElement[] {
+  if (!row) return [];
+  return [...row.querySelectorAll('button')].filter((b) => b.closest('tr') === row && isPdfButton(b));
+}
+
+/** The paginator's previous or next button; null when missing or disabled (first or last page). */
+export function paginatorButton(table: HTMLTableElement, direction: 'prev' | 'next'): HTMLButtonElement | null {
+  const button = listContainer(table).querySelector<HTMLButtonElement>(`.p-paginator-${direction}`);
+  if (!button || button.disabled || button.classList.contains('p-disabled')) return null;
+  return button;
+}
+
+/** The paginator's highlighted page number, or 1 when the list has no paginator. */
+export function currentPage(table: HTMLTableElement): number {
+  const text = listContainer(table).querySelector('.p-paginator-page.p-highlight')?.textContent ?? '';
+  const page = Number.parseInt(text, 10);
+  return Number.isFinite(page) && page > 0 ? page : 1;
+}
+
+/** Columns of the table, counting colspans: the header row, else the first data row. */
+export function columnCount(table: HTMLTableElement): number {
+  const row = table.querySelector('thead > tr') ?? dataRows(table)[0];
+  const cells = row ? [...row.querySelectorAll<HTMLTableCellElement>(':scope > th, :scope > td')] : [];
+  return cells.reduce((n, cell) => n + (cell.colSpan || 1), 0);
+}

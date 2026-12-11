@@ -1,6 +1,12 @@
 // The picked folder's handle, kept in the extension origin's IndexedDB (spec §9).
 // Used by the folder page (stores it) and the service worker (reads it).
 
+/** The File System Access permission methods Chrome has and TypeScript's DOM lib lacks. */
+export interface PermissionedHandle {
+  queryPermission(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
+}
+
 const DB_NAME = 'ctd';
 const STORE = 'kv';
 const KEY = 'folder';

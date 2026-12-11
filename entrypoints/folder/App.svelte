@@ -2,13 +2,10 @@
      Granting here (not in the popup) lets Chrome offer "Allow on every visit". -->
 <script lang="ts">
   import { FALLBACK_PERMISSIONS } from '@/utils/downloadsPort';
-  import { loadFolder, saveFolder } from '@/utils/folderStore';
+  import { errorMessage } from '@/utils/errors';
+  import { loadFolder, saveFolder, type PermissionedHandle } from '@/utils/folderStore';
   import { detectSaveRoute, type SaveRoute } from '@/utils/saveRoute';
 
-  interface PermissionedHandle {
-    queryPermission(d: { mode: 'readwrite' }): Promise<PermissionState>;
-    requestPermission(d: { mode: 'readwrite' }): Promise<PermissionState>;
-  }
   type Picker = (options: { mode: 'readwrite'; id?: string }) => Promise<FileSystemDirectoryHandle>;
 
   let folder = $state<FileSystemDirectoryHandle | null>(null);
@@ -32,7 +29,7 @@
       downloadsAllowed = await browser.permissions.request(fallbackPermissions);
       if (!downloadsAllowed) message = 'Izin tidak diberikan. Batch tidak bisa menyimpan tanpa izin ini.';
     } catch (error) {
-      message = error instanceof Error ? error.message : String(error);
+      message = errorMessage(error);
     } finally {
       busy = false;
     }

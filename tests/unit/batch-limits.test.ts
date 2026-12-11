@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBatch, type BatchDeps, type CatcherProblem } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchEvent, type BatchView } from '@/utils/batchState';
 import type { DocumentResponse } from '@/utils/envelope';
-import { originalName } from '@/utils/naming';
+import { DEFAULT_SUBFOLDER_FORMAT, originalName } from '@/utils/naming';
 import { settle } from '@/utils/settle';
 import { createCatcherPort } from '@/entrypoints/content/catcherPort';
 
@@ -70,6 +70,7 @@ function harness(answer: (file: string) => Answer = ok): Harness {
       write: async (req) => (h.writes.push(req.name), { ok: true, name: req.name }),
     },
     naming: originalName,
+    subfolderFormat: DEFAULT_SUBFOLDER_FORMAT,
     settle: async () => {},
     wait: async () => {},
     openFolderPage: () => {},
