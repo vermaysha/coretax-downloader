@@ -87,9 +87,19 @@ export interface BatchOutcome {
 }
 
 
+/** Where a resumed Batch picks up (spec §10), from its Batch record. */
+export interface BatchResume {
+  progress: BatchProgress;
+  subfolder: string;
+  /** The list the Batch walked; a different filter, sort or page size stops it. */
+  guard: ListGuard;
+}
+
 export interface BatchRun {
   table: HTMLTableElement;
   scope: BatchScope;
+  /** Set when resuming an interrupted Batch. */
+  resume?: BatchResume;
   /** "Hentikan": the Batch stops before the next Document. */
   signal: AbortSignal;
 }
@@ -118,23 +128,34 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
   const folder = await waitForAccess(run, deps, emit);
   if (folder === null) return stop(outcome, emit, new BatchStop('user', STOPPED_BY_USER));
 
-  const subfolder = batchSubfolder({ title: deps.pageTitle(), at: deps.now(), format: deps.subfolderFormat });
+  const resume = run.resume?.progress;
+  const subfolder = run.resume?.subfolder ?? batchSubfolder({ title: deps.pageTitle(), at: deps.now(), format: deps.subfolderFormat });
   Object.assign(outcome, { folder, subfolder });
-  const ctx = context(run, deps, emit, outcome, new ListWatch(deps, run.table));
+  if (resume) Object.assign(outcome, { failures: [...resume.failures], savedFileNames: [...resume.savedFileNames] });
+  const ctx = context(run, deps, emit, outcome, new ListWatch(deps, run.table, run.resume?.guard ?? null));
   await deps.catcher.arm();
   try {
     await settled(ctx);
-    if (run.scope === 'all') await rewind(ctx);
+    // Spec §10: a resumed Batch rewinds to page 1 and clicks next up to its page.
+    if (run.scope === 'all' || resume) await rewind(ctx);
     ctx.page = currentPage(run.table);
+    while (resume && ctx.page < resume.page) {
+      if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
+      if (!(await turnPage(ctx, 'next'))) throw new BatchStop('list-changed', LIST_CHANGED);
+    }
+    if (resume && ctx.page !== resume.page) throw new BatchStop('list-changed', LIST_CHANGED);
     ctx.watch.expectPage(ctx.page);
 
-    let processed = 0;
-    let total = estimateTotal(ctx, processed);
-    emit({ type: 'started', scope: run.scope, total, page: ctx.page, folder, subfolder });
+    // A resumed Batch continues after the last finished row of its page.
+    let processed = resume?.processed ?? 0;
+    let startRow = resume?.row ?? 0;
+    let total = estimateTotal(ctx, processed - startRow);
+    emit({ type: 'started', scope: run.scope, total, page: ctx.page, folder, subfolder, ...(resume ? { carried: resume } : {}) });
+    emit({ type: 'guard', guard: ctx.watch.guard() });
 
     for (;;) {
       const rows = dataRows(run.table).length;
-      for (let row = 0; row < rows; row++) {
+      for (let row = startRow; row < rows; row++) {
         if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
         await fetchRow(row, ctx);
         emit({ type: 'row-done', row: row + 1 });
@@ -142,9 +163,11 @@ export async function runBatch(run: BatchRun, deps: BatchDeps, emit: (event: Bat
         const next = estimateTotal(ctx, processed - row - 1);
         if (next !== total) emit({ type: 'total', total: (total = next) });
       }
+      startRow = 0;
       if (run.scope !== 'all' || !(await turnPage(ctx, 'next'))) break;
       if (run.signal.aborted) throw new BatchStop('user', STOPPED_BY_USER);
       emit({ type: 'page', page: ctx.page });
+      emit({ type: 'guard', guard: ctx.watch.guard() });
       const next = estimateTotal(ctx, processed);
       if (next !== total) emit({ type: 'total', total: (total = next) });
     }
@@ -475,7 +498,7 @@ async function fetchDocument(rowIndex: number, buttonIndex: number, ctx: RowCont
   if (!result.ok) return emit({ type: 'failed', page, row, document, reason: `Gagal menyimpan: ${result.error}` });
   if (response.fileName) ctx.savedFileNames.add(response.fileName);
   if (fallback) emit({ type: 'name-fallback', row, document, reason: fallback });
-  emit({ type: 'saved', row, document, name: result.name });
+  emit({ type: 'saved', row, document, name: result.name, fileName: response.fileName });
 }
 
 /** Records a failed Document; the fifth in a row pauses until "Lanjutkan" or "Hentikan". */

@@ -6,7 +6,7 @@
 
 import type { BatchScope } from './batch';
 import type { ListSeen } from './batchRunner';
-import type { BatchProgress, ListGuard } from './batchState';
+import type { BatchProgress, BatchView, ListGuard } from './batchState';
 import { BATCH_RECORD_PREFIX } from './settings';
 
 export const RECORD_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -87,4 +87,30 @@ export async function saveBatchRecord(record: BatchRecord): Promise<void> {
 
 export async function deleteBatchRecord(listKey: string): Promise<void> {
   await browser.storage.local.remove(storageKey(listKey));
+}
+
+/**
+ * The record of a Batch as its view shows it now; null before the Batch
+ * started (nothing to resume).
+ */
+export function recordFromView(key: string, view: BatchView, now: number): BatchRecord | null {
+  if (!view.subfolder || !view.guard || !['running', 'paused', 'stopped', 'finished'].includes(view.phase)) return null;
+  return {
+    key,
+    scope: view.scope,
+    guard: view.guard,
+    progress: {
+      page: view.page,
+      row: view.row,
+      processed: view.processed,
+      counts: { ...view.counts },
+      failures: [...view.failures],
+      nameFallbacks: [...view.nameFallbacks],
+      savedFileNames: [...view.savedFileNames],
+    },
+    total: view.total,
+    folder: view.folder,
+    subfolder: view.subfolder,
+    savedAt: now,
+  };
 }
