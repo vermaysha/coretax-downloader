@@ -8,8 +8,9 @@ import { createShadowRootUi, type ShadowRootContentScriptUi } from 'wxt/utils/co
 import type { BatchRequest } from '@/utils/batch';
 import { runBatch, type BatchDeps } from '@/utils/batchRunner';
 import { initialView, reduceBatch, type BatchView } from '@/utils/batchState';
-import type { BatchStatus, WriteDocumentMessage, WriteResult } from '@/utils/messages';
-import { openFolderPage, requestFolderAccess } from '@/utils/messages';
+import type { BatchStatus, ConfirmDownloadsWarningMessage, ShowLastDownloadMessage } from '@/utils/messages';
+import { openFolderPage, requestFolderAccess, writeDocument } from '@/utils/messages';
+import { detectSaveRoute, type SaveRoute } from '@/utils/saveRoute';
 import { originalName } from '@/utils/naming';
 import { settle } from '@/utils/settle';
 import BatchCard from './BatchCard.svelte';
@@ -34,14 +35,15 @@ export function createBatchController(ctx: ContentScriptContext) {
   let current: { key: string; abort: AbortController } | null = null;
   let latest: BatchView = initialView();
   let card: ShadowRootContentScriptUi<ReturnType<typeof mount>> | null = null;
+  const route = writable<SaveRoute>('folder');
+  let currentRoute: SaveRoute = 'folder';
   view.subscribe((v) => (latest = v));
 
   const deps: BatchDeps = {
     catcher,
     writer: {
-      access: requestFolderAccess,
-      write: async (request) =>
-        (await browser.runtime.sendMessage({ type: 'ctd:write-document', request } satisfies WriteDocumentMessage)) as WriteResult,
+      access: () => requestFolderAccess(currentRoute),
+      write: (request) => writeDocument(request, currentRoute),
     },
     naming: originalName,
     settle: (table) => settle(table),
@@ -69,6 +71,12 @@ export function createBatchController(ctx: ContentScriptContext) {
             onStop: () => current?.abort.abort(),
             onClose: closeCard,
             onOpenFolderPage: openFolderPage,
+            route,
+            // The runner polls access, so the Batch goes on at its next check.
+            onConfirmDownloadsWarning: () =>
+              void browser.runtime.sendMessage({ type: 'ctd:confirm-downloads-warning' } satisfies ConfirmDownloadsWarningMessage),
+            onShowFolder: () =>
+              void browser.runtime.sendMessage({ type: 'ctd:show-last-download' } satisfies ShowLastDownloadMessage),
           },
         }),
       onRemove: (app) => {
@@ -92,6 +100,8 @@ export function createBatchController(ctx: ContentScriptContext) {
     view.set(initialView());
     running.set({ table: request.table, processed: 0, total: 0 });
     try {
+      currentRoute = await detectSaveRoute();
+      route.set(currentRoute);
       await showCard();
       await runBatch({ table: request.table, scope: request.scope, signal: abort.signal }, deps, (event) => {
         view.update((v) => reduceBatch(v, event));

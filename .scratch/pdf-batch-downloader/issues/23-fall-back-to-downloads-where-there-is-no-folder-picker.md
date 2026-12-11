@@ -1,6 +1,6 @@
 # Fall back to Downloads where there is no folder picker
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 20
 
 ## What to build
@@ -9,6 +9,6 @@ Per [spec](../spec.md) §7 fallback route: detect a missing `showDirectoryPicker
 
 ## Acceptance criteria
 
-- [ ] E2E with the picker removed in a test build: a current-page Batch lands in Playwright's download folder under `Coretax/<subfolder>/`.
-- [ ] The warning modal shows once only.
-- [ ] Chrome/Edge with the picker never request `downloads`.
+- [x] E2E with the picker removed in a test build: a current-page Batch lands in Playwright's download folder under `Coretax/<subfolder>/`.
+- [x] The warning modal shows once only.
+- [x] Chrome/Edge with the picker never request `downloads`.
