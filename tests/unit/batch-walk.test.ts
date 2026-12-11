@@ -19,7 +19,7 @@ interface FakeList {
   /** Paginator clicks, in order. */
   clicks: ('prev' | 'next')[];
   /** Simulates a list response the Batch did not cause, or a reload. */
-  load(change?: { query?: string; first?: number }): void;
+  load(change?: { query?: string; first?: number; source?: string; totalRecords?: number }): void;
 }
 
 interface Harness {
@@ -63,8 +63,13 @@ function harness(pages: Rows[], options: { startPage?: number; totalRecords?: nu
       `<span class="p-paginator-pages"><button class="p-paginator-page p-highlight">${page + 1}</button></span>` +
       `<button class="p-paginator-next${last ? ' p-disabled' : ''}" ${last ? 'disabled' : ''}></button>`;
   }
-  function load(change: { query?: string; first?: number } = {}) {
-    lists.push({ totalRecords: total ?? 0, query: change.query ?? 'q', first: change.first ?? page * size });
+  function load(change: { query?: string; first?: number; source?: string; totalRecords?: number } = {}) {
+    lists.push({
+      source: change.source ?? '/api/list',
+      totalRecords: change.totalRecords ?? total ?? 0,
+      query: change.query ?? 'q',
+      first: change.first ?? page * size,
+    });
   }
   container.addEventListener('click', (e) => {
     const target = e.target as Element;
@@ -191,6 +196,18 @@ describe('runBatch over every filtered row', () => {
     const view = await walk(h);
     expect(view.phase).toBe('finished');
     expect(h.writes).toHaveLength(5);
+  });
+
+  it('ignores another Document List on the same page', async () => {
+    const h = harness(threePages);
+    h.list.load({ source: '/api/other', query: 'other', first: 0, totalRecords: 99 });
+    h.deps.writer.write = async (req) => {
+      h.writes.push(req);
+      h.list.load({ source: '/api/other', query: 'other', first: 0, totalRecords: 99 });
+      return { ok: true, name: req.name };
+    };
+    const view = await walk(h);
+    expect(view).toMatchObject({ phase: 'finished', total: 5, processed: 5, warning: '' });
   });
 
   describe('stops with a report when the list changes under the Batch', () => {

@@ -7,6 +7,8 @@ import type { ListQuery } from './listQuery';
 
 /** A list response as the catcher forwards it: `TotalRecords` plus filter, sort and paging. */
 export interface ListMessage extends ListQuery {
+  /** Path of the list request (no origin, no query). */
+  source: string;
   totalRecords: number;
 }
 
@@ -17,8 +19,8 @@ export type ToCatcher = { tag: typeof CATCHER_TAG; from: 'ext'; kind: 'arm'; on:
 
 /** Catcher → content script. */
 export type FromCatcher =
-  /** `last`: the list response seen just before arming, so a Batch knows its starting list. */
-  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'armed'; on: boolean; id: number; last: ListMessage | null }
+  /** `last`: the latest response of each list before arming, so a Batch knows its starting list. */
+  | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'armed'; on: boolean; id: number; last: ListMessage[] }
   | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'document'; response: DocumentResponse }
   | { tag: typeof CATCHER_TAG; from: 'page'; kind: 'list'; list: ListMessage };
 

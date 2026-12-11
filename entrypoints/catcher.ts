@@ -9,9 +9,9 @@ import { listQuery } from '@/utils/listQuery';
 
 export default defineUnlistedScript(() => {
   let armed = false;
-  // The latest list response, kept in this page only and handed over on arming,
-  // so a Batch started without a list request still knows TotalRecords (spec §5).
-  let lastList: ListMessage | null = null;
+  // The latest response of each list, kept in this page only and handed over on
+  // arming, so a Batch started without a list request still knows TotalRecords (spec §5).
+  const lastLists = new Map<string, ListMessage>();
   type Payload = FromCatcher extends infer M ? (M extends unknown ? Omit<M, 'tag' | 'from'> : never) : never;
   const post = (message: Payload) =>
     window.postMessage({ tag: CATCHER_TAG, from: 'page', ...message }, location.origin);
@@ -19,7 +19,7 @@ export default defineUnlistedScript(() => {
   window.addEventListener('message', (event) => {
     if (event.source !== window || !isToCatcher(event.data)) return;
     armed = event.data.on;
-    post({ kind: 'armed', on: armed, id: event.data.id, last: armed ? lastList : null });
+    post({ kind: 'armed', on: armed, id: event.data.id, last: armed ? [...lastLists.values()] : [] });
   });
 
   // Catch: read each XHR's JSON body when it ends.
@@ -30,8 +30,9 @@ export default defineUnlistedScript(() => {
     this.addEventListener('loadend', () => {
       const response = classifyResponse(readJson(this));
       if (response?.kind === 'list') {
-        lastList = { totalRecords: response.totalRecords, ...listQuery(body) };
-        if (armed) post({ kind: 'list', list: lastList });
+        const list: ListMessage = { source: pathOf(this.responseURL), totalRecords: response.totalRecords, ...listQuery(body) };
+        lastLists.set(list.source, list);
+        if (armed) post({ kind: 'list', list });
       } else if (armed && response?.kind === 'document') post({ kind: 'document', response });
     });
     return send.apply(this, args);
@@ -59,6 +60,14 @@ export default defineUnlistedScript(() => {
     document.documentElement.dataset.ctdCatcher = 'ready';
   }
 });
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
 
 function readJson(xhr: XMLHttpRequest): unknown {
   try {

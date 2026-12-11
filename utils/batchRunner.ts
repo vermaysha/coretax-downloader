@@ -33,6 +33,8 @@ export interface CatcherPort {
 
 /** One list response: its `TotalRecords` and the request's filter, sort and paging. */
 export interface ListSeen {
+  /** Path of the list request: tells apart several Document Lists on one page. */
+  source: string;
   totalRecords: number;
   /** Filter, sort and page size of the request (spec §5); null when unreadable. */
   query: string | null;
@@ -163,14 +165,24 @@ const ADDRESS_CHANGED = 'Alamat halaman berubah selama Batch. File yang sudah te
  * across the Batch's own page moves. The page address must not change either.
  */
 class ListWatch {
-  totalRecords: number | null = null;
-  private query: string | null = null;
-  private first: number | null = null;
+  /** Filter/sort and first row of each list source, as the Batch knows them. */
+  private readonly sources = new Map<string, { query: string | null; first: number | null; total: number }>();
+  /** The source that answered the Batch's own page moves: this Batch's list. */
+  private own: string | null = null;
   private page: { table: HTMLTableElement; page: number } | null = null;
   private readonly address: string;
 
   constructor(private readonly deps: BatchDeps) {
     this.address = deps.address();
+  }
+
+  /**
+   * `TotalRecords` of this Batch's list: the source of its own page moves, or the
+   * only source seen; null while it is ambiguous or unknown.
+   */
+  get totalRecords(): number | null {
+    if (this.own) return this.sources.get(this.own)?.total ?? null;
+    return this.sources.size === 1 ? [...this.sources.values()][0]!.total : null;
   }
 
   expectPage(table: HTMLTableElement, page: number) {
@@ -181,14 +193,20 @@ class ListWatch {
   check({ moving = false } = {}) {
     if (this.deps.address() !== this.address) throw new Error(ADDRESS_CHANGED);
     for (const list of this.deps.catcher.takeLists()) {
-      this.totalRecords = list.totalRecords;
+      const known = this.sources.get(list.source);
+      if (moving) this.own = list.source;
+      if (!known) {
+        this.sources.set(list.source, { query: list.query, first: list.first, total: list.totalRecords });
+        continue;
+      }
+      known.total = list.totalRecords;
       if (list.query !== null) {
-        if (this.query === null) this.query = list.query;
-        else if (list.query !== this.query) throw new Error(LIST_CHANGED);
+        if (known.query === null) known.query = list.query;
+        else if (list.query !== known.query) throw new Error(LIST_CHANGED);
       }
       if (list.first !== null) {
-        if (this.first === null || moving) this.first = list.first;
-        else if (list.first !== this.first) throw new Error(LIST_CHANGED);
+        if (known.first === null || moving) known.first = list.first;
+        else if (list.first !== known.first) throw new Error(LIST_CHANGED);
       }
     }
     if (!moving && this.page && currentPage(this.page.table) !== this.page.page) throw new Error(LIST_CHANGED);

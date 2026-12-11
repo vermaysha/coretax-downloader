@@ -8,7 +8,7 @@ const ACK_LIMIT_MS = 2_000;
 
 export function createCatcherPort(): CatcherPort {
   let nextId = 1;
-  const acks = new Map<number, (last: ListSeen | null) => void>();
+  const acks = new Map<number, (last: ListSeen[]) => void>();
   let waiter: ((response: DocumentResponse | null) => void) | null = null;
   let lists: ListSeen[] = [];
 
@@ -31,7 +31,7 @@ export function createCatcherPort(): CatcherPort {
         clearTimeout(timer);
         acks.delete(id);
         // A Batch starts from the list showing when it was armed.
-        lists = on && last ? [last] : [];
+        lists = on ? [...last] : [];
         resolve();
       });
       window.postMessage({ tag: CATCHER_TAG, from: 'ext', kind: 'arm', on, id } satisfies ToCatcher, location.origin);
