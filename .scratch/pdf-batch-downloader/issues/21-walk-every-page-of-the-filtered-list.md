@@ -1,6 +1,6 @@
 # Walk every page of the filtered list
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 20
 
 ## What to build
@@ -9,7 +9,7 @@ Scope "Semua hasil filter" per [spec](../spec.md) §5: rewind to page 1, walk wi
 
 ## Acceptance criteria
 
-- [ ] E2E: starting from page 3 of a 3-page replica list saves every Document once, ends on the last page, and reports no mismatch.
-- [ ] E2E: the e-Faktur variant's post-download reload does not lose position.
-- [ ] E2E: changing the replica filter mid-Batch stops it with a report.
-- [ ] A replica `TotalRecords` that disagrees with the rows produces the warning, not a failure.
+- [x] E2E: starting from page 3 of a 3-page replica list saves every Document once, ends on the last page, and reports no mismatch.
+- [x] E2E: the e-Faktur variant's post-download reload does not lose position.
+- [x] E2E: changing the replica filter mid-Batch stops it with a report.
+- [x] A replica `TotalRecords` that disagrees with the rows produces the warning, not a failure.
