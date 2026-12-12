@@ -5,7 +5,8 @@ name: Release
 # are the manual release checklist (spec §13, §14). The maintainer fills in the
 # checklist on the live portal and publishes the draft by hand. When the
 # CHROME_* secrets are set, the zip also goes to the Chrome Web Store for review
-# as a staged release, published by hand from the dashboard.
+# as a staged release, published by hand from the dashboard. When the EDGE_*
+# secrets are set, it also goes to Edge Add-ons, which publishes it once certified.
 on:
   push:
     tags:
@@ -71,6 +72,26 @@ jobs:
             --chrome-service-account-private-key "$CHROME_SERVICE_ACCOUNT_PRIVATE_KEY" \
             --chrome-publish-type STAGED_PUBLISH \
             --chrome-cancel-pending
+      # Uploads the same zip to Microsoft Edge Add-ons (Partner Center API v1.1)
+      # and submits it; Edge publishes it by itself once certification passes.
+      # Skipped until the EDGE_* secrets exist in the repo settings.
+      - name: Check for Edge Add-ons secrets
+        id: edge
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+        run: echo "configured=$([ -n "$EDGE_PRODUCT_ID" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Submit to Microsoft Edge Add-ons
+        if: steps.edge.outputs.configured == 'yes'
+        env:
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          npx wxt submit \
+            --edge-zip .output/*-chrome.zip \
+            --edge-product-id "$EDGE_PRODUCT_ID" \
+            --edge-client-id "$EDGE_CLIENT_ID" \
+            --edge-api-key "$EDGE_API_KEY"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
