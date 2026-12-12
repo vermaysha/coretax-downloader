@@ -1,96 +1,65 @@
-// Draws the extension's own icon (spec §12: no DJP or Coretax logo) and writes
-// public/icon/<size>.png, which WXT puts in the manifest. A sheet of paper with
-// a folded corner and a down arrow on a green rounded square.
-// Run: node scripts/make-icons.mjs (the PNGs are committed; rerun after edits).
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { deflateSync, crc32 } from 'node:zlib';
+// Renders the extension's own logo, assets/logo.svg (spec §12: no DJP or
+// Coretax logo), into public/icon/<size>.png for the manifest, and the Chrome
+// Web Store images into assets/store/. Uses Playwright's Chromium.
+// Run: npm run icons (the PNGs are committed; rerun after editing the SVG).
+import { mkdirSync, readFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
 
-const SIZES = [16, 32, 48, 128];
-const GREEN = [11, 110, 79, 255];
-const WHITE = [255, 255, 255, 255];
-const FOLD = [198, 222, 214, 255];
+const svg = readFileSync(new URL('../assets/logo.svg', import.meta.url), 'utf8');
+const NAME = 'Unduh PDF Massal untuk Coretax';
+const TAGLINE = 'Simpan semua PDF dari daftar dokumen Coretax ke satu folder, sekali klik.';
+const NOTE = 'Tidak berafiliasi dengan DJP.';
 
-// Shapes in a 128 × 128 space, painted in order.
-const layers = [
-  { color: GREEN, inside: (x, y) => inRoundedRect(x, y, 4, 4, 124, 124, 26) },
-  { color: WHITE, inside: (x, y) => inPolygon(x, y, [[32, 18], [78, 18], [96, 36], [96, 110], [32, 110]]) },
-  { color: FOLD, inside: (x, y) => inPolygon(x, y, [[78, 18], [78, 36], [96, 36]]) },
-  { color: GREEN, inside: (x, y) => x >= 57 && x <= 71 && y >= 42 && y <= 72 },
-  { color: GREEN, inside: (x, y) => inPolygon(x, y, [[44, 68], [84, 68], [64, 92]]) },
-  { color: GREEN, inside: (x, y) => x >= 44 && x <= 84 && y >= 97 && y <= 102 },
+const page = (w, h, body) => `<!doctype html><html><head><style>
+  html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;background:transparent}
+  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center}
+  svg{display:block}
+</style></head><body>${body}</body></html>`;
+
+// Manifest icons. Chrome Web Store asks the 128 icon to keep 16 px of
+// transparent padding around 96 px of artwork; the small ones use the full box.
+const icons = [
+  { file: 'public/icon/16.png', size: 16, art: 16 },
+  { file: 'public/icon/32.png', size: 32, art: 32 },
+  { file: 'public/icon/48.png', size: 48, art: 48 },
+  { file: 'public/icon/128.png', size: 128, art: 96 },
 ];
 
-function inRoundedRect(x, y, x0, y0, x1, y1, r) {
-  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-  const cx = Math.min(Math.max(x, x0 + r), x1 - r);
-  const cy = Math.min(Math.max(y, y0 + r), y1 - r);
-  return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
-}
+const tile = (w, h, logo, title, sub) => page(w, h, `
+  <div style="width:100%;height:100%;display:flex;align-items:center;gap:${logo * 0.28}px;
+    padding:0 ${logo * 0.45}px;box-sizing:border-box;
+    background:linear-gradient(135deg,#F3FAF7 0%,#DDF1E8 100%);color:#0A3D2D">
+    <div style="flex:none;width:${logo}px;height:${logo}px">${svg.replace(/width="128" height="128"/, `width="${logo}" height="${logo}"`)}</div>
+    <div>
+      <div style="font-size:${title}px;font-weight:700;line-height:1.15">${NAME}</div>
+      ${sub ? `<div style="font-size:${sub}px;margin-top:${sub * 0.6}px;color:#2E5E4E;line-height:1.35">${TAGLINE}</div>
+      <div style="font-size:${sub * 0.75}px;margin-top:${sub * 0.6}px;color:#5B7D71">${NOTE}</div>` : ''}
+    </div>
+  </div>`);
 
-function inPolygon(x, y, points) {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const [xi, yi] = points[i];
-    const [xj, yj] = points[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+const store = [
+  { file: 'assets/store/small-promo-440x280.png', w: 440, h: 280, html: tile(440, 280, 120, 26, 0) },
+  { file: 'assets/store/marquee-1400x560.png', w: 1400, h: 560, html: tile(1400, 560, 260, 64, 28) },
+];
+
+mkdirSync(new URL('../public/icon/', import.meta.url), { recursive: true });
+mkdirSync(new URL('../assets/store/', import.meta.url), { recursive: true });
+const browser = await chromium.launch({ channel: 'chromium' });
+try {
+  for (const { file, size, art } of icons) {
+    const p = await browser.newPage({ viewport: { width: size, height: size } });
+    const pad = (size - art) / 2;
+    await p.setContent(page(size, size, `<div style="padding:${pad}px">${svg.replace(/width="128" height="128"/, `width="${art}" height="${art}"`)}</div>`));
+    await p.screenshot({ path: file, omitBackground: true });
+    await p.close();
   }
-  return inside;
-}
-
-/** RGBA pixels, 8 × 8 samples per pixel for smooth edges. */
-function render(size) {
-  const samples = 8;
-  const pixels = Buffer.alloc(size * size * 4);
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      const sum = [0, 0, 0, 0];
-      for (let sy = 0; sy < samples; sy++) {
-        for (let sx = 0; sx < samples; sx++) {
-          const x = ((px + (sx + 0.5) / samples) * 128) / size;
-          const y = ((py + (sy + 0.5) / samples) * 128) / size;
-          let color = null;
-          for (const layer of layers) if (layer.inside(x, y)) color = layer.color;
-          if (!color) continue;
-          // Premultiplied sums, so transparent samples do not darken edges.
-          for (let c = 0; c < 3; c++) sum[c] += color[c] * color[3];
-          sum[3] += color[3];
-        }
-      }
-      const at = (py * size + px) * 4;
-      const alpha = sum[3] / (samples * samples);
-      for (let c = 0; c < 3; c++) pixels[at + c] = sum[3] ? Math.round(sum[c] / sum[3]) : 0;
-      pixels[at + 3] = Math.round(alpha);
-    }
+  for (const { file, w, h, html } of store) {
+    const p = await browser.newPage({ viewport: { width: w, height: h } });
+    await p.setContent(html);
+    await p.screenshot({ path: file });
+    await p.close();
   }
-  return pixels;
+} finally {
+  await browser.close();
 }
-
-function chunk(type, data) {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([length, body, crc]);
-}
-
-function png(size, pixels) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
-  header[8] = 8; // bit depth
-  header[9] = 6; // RGBA
-  const rows = Buffer.alloc(size * (size * 4 + 1));
-  for (let y = 0; y < size; y++) pixels.copy(rows, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(rows, { level: 9 })),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-const dir = new URL('../public/icon/', import.meta.url);
-mkdirSync(dir, { recursive: true });
-for (const size of SIZES) writeFileSync(new URL(`${size}.png`, dir), png(size, render(size)));
-console.log(`Wrote ${SIZES.map((s) => `public/icon/${s}.png`).join(', ')}`);
+console.log(`Wrote ${[...icons, ...store].map((x) => x.file).join(', ')}`);
