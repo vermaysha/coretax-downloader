@@ -214,7 +214,13 @@
           el('tr', { class: 'p-selectable-row', 'data-row-id': item.Id }, [
             ...(ebupot ? [] : [el('td', {}, [el('p-tablecheckbox')])]),
             actionCell(item),
-            ...list.columns.map((c) => el('td', { text: item.Cells[c] ?? '' })),
+            // eBupot repeats each column's header in a hidden label inside the cell
+            // (PrimeNG's responsive layout), so a cell's textContent starts with it.
+            ...list.columns.map((c) =>
+              ebupot
+                ? el('td', {}, [el('span', { class: 'p-column-title', style: 'display:none', text: c }), document.createTextNode(item.Cells[c] ?? '')])
+                : el('td', { text: item.Cells[c] ?? '' }),
+            ),
           ]),
         );
       }

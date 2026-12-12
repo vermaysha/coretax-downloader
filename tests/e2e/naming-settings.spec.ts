@@ -101,3 +101,24 @@ test.describe('naming settings', () => {
     await expect(popup.getByRole('radio', { name: 'Per kolom' })).toBeChecked();
   });
 });
+
+test.describe('eBupot cells with a hidden column label', () => {
+  test.use({ replicaOptions: { ebupot: { rowCount: 2 } } });
+
+  test('name files by the cell value only, without the label', async ({ page, context, sw, extensionId }) => {
+    await seedPickedFolder(sw);
+    await openList(page, 'ebupot');
+    await expect(page.locator('tbody tr')).toHaveCount(2);
+
+    const popup = await openPopupFor(context, sw, extensionId);
+    await popup.getByRole('radio', { name: 'Per kolom' }).check();
+    await popup.getByRole('checkbox', { name: 'Nomor Bukti Potong' }).check();
+    await expect(popup.getByTestId('preview')).toHaveText('BP9000001.pdf');
+    await popup.getByLabel('Subfolder per Batch').fill('{judul halaman}');
+
+    await startCurrentPageBatch(page);
+    expect(await readPickedFolder(sw)).toEqual({
+      'Bukti Potong Saya': { 'BP9000001.pdf': '%PDF-1.4', 'BP9000002.pdf': '%PDF-1.4' },
+    });
+  });
+});

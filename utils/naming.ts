@@ -73,9 +73,23 @@ export function headerTexts(table: HTMLTableElement): string[] {
   return head ? cellsOf(head).map(cellText) : [];
 }
 
-/** Cell texts of one row, in column order. */
+/**
+ * Cell texts of one row, in column order, without the column label a
+ * responsive table repeats inside each cell (PrimeNG's `.p-column-title`, or
+ * any leading element whose text is the column's header).
+ */
 export function rowTexts(row: HTMLTableRowElement): string[] {
-  return cellsOf(row).map(cellText);
+  const table = row.closest('table');
+  const headers = table ? headerTexts(table) : [];
+  return cellsOf(row).map((cell, i) => cellText(withoutLabel(cell, headers[i] ?? '')));
+}
+
+function withoutLabel(cell: Element, header: string): Element {
+  const copy = cell.cloneNode(true) as Element;
+  copy.querySelectorAll('.p-column-title').forEach((label) => label.remove());
+  const lead = copy.firstElementChild;
+  if (header && lead && cellText(lead) === header && cellText(copy) !== header) lead.remove();
+  return copy;
 }
 
 function cellsOf(row: Element): Element[] {

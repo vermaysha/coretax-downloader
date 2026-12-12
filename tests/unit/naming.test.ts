@@ -10,6 +10,7 @@ import {
   freeName,
   nameFromCells,
   originalName,
+  rowTexts,
 } from '@/utils/naming';
 
 describe('cleanFileName', () => {
@@ -159,5 +160,31 @@ describe('columnNaming', () => {
   it('falls back to FileName without a row', () => {
     const naming = columnNaming({ columns: ['Nama Pembeli'], separator: '_' });
     expect(naming({ fileName: 'FK.pdf' })).toEqual({ name: 'FK.pdf', fallback: 'baris tidak terbaca' });
+  });
+});
+
+describe('rowTexts', () => {
+  function table(body: string): HTMLTableElement {
+    const t = document.createElement('table');
+    t.innerHTML = `<thead><tr><th>Nomor Pemotongan</th><th>Status</th></tr></thead><tbody>${body}</tbody>`;
+    return t;
+  }
+  const firstRow = (t: HTMLTableElement) => t.querySelector('tbody tr') as HTMLTableRowElement;
+
+  it('leaves out the responsive column label PrimeNG puts in each cell', () => {
+    const t = table(
+      '<tr><td><span class="p-column-title">Nomor Pemotongan</span>2608X06RL</td><td><span class="p-column-title">Status</span>NORMAL</td></tr>',
+    );
+    expect(rowTexts(firstRow(t))).toEqual(['2608X06RL', 'NORMAL']);
+  });
+
+  it('leaves out a cell label equal to its header, whatever its markup', () => {
+    const t = table('<tr><td><span class="label">Nomor Pemotongan</span><span>2608X06RL</span></td><td>NORMAL</td></tr>');
+    expect(rowTexts(firstRow(t))).toEqual(['2608X06RL', 'NORMAL']);
+  });
+
+  it('keeps a value that merely contains the header text later on', () => {
+    const t = table('<tr><td>2608X06RL</td><td>Status NORMAL</td></tr>');
+    expect(rowTexts(firstRow(t))).toEqual(['2608X06RL', 'Status NORMAL']);
   });
 });
