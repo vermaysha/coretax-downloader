@@ -3,7 +3,9 @@ name: Release
 # A pushed tag vX.Y.Z (equal to package.json's version) runs every check, builds
 # the Load-unpacked zip and attaches it to a *draft* GitHub Release whose notes
 # are the manual release checklist (spec §13, §14). The maintainer fills in the
-# checklist on the live portal and publishes the draft by hand.
+# checklist on the live portal and publishes the draft by hand. When the
+# CHROME_* secrets are set, the zip also goes to the Chrome Web Store for review
+# as a staged release, published by hand from the dashboard.
 on:
   push:
     tags:
@@ -43,6 +45,32 @@ jobs:
             --draft --prerelease --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --notes-file docs/release-checklist.md
+      # Uploads the same zip to the Chrome Web Store and submits it for review
+      # (API v2, service account). STAGED_PUBLISH: once approved it waits for
+      # the maintainer to press "Publish" in the dashboard, after the checklist.
+      # Skipped until the CHROME_* secrets exist in the repo settings.
+      - name: Check for Chrome Web Store secrets
+        id: cws
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+        run: echo "configured=$([ -n "$CHROME_EXTENSION_ID" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Submit to the Chrome Web Store
+        if: steps.cws.outputs.configured == 'yes'
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+        run: |
+          npx wxt submit \
+            --chrome-zip .output/*-chrome.zip \
+            --chrome-api-version v2 \
+            --chrome-extension-id "$CHROME_EXTENSION_ID" \
+            --chrome-publisher-id "$CHROME_PUBLISHER_ID" \
+            --chrome-service-account-client-email "$CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL" \
+            --chrome-service-account-private-key "$CHROME_SERVICE_ACCOUNT_PRIVATE_KEY" \
+            --chrome-publish-type STAGED_PUBLISH \
+            --chrome-cancel-pending
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -8,3 +8,4 @@ playwright-report/
 .DS_Store
 *.log
 .claude/worktrees/
+.env.submit
